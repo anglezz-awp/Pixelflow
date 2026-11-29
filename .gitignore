@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+src-tauri/target/
+src-tauri/gen/
+*.log
+proxy_backup.json
+state.json
+.DS_Store
+Thumbs.db

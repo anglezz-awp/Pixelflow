@@ -1,0 +1,484 @@
+:root {
+  --md-sys-motion-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-sys-motion-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  --md-sys-typescale-body-font: "Google Sans", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
+  --md-sys-typescale-mono-font: "JetBrains Mono", "Roboto Mono", monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-body-font);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* M3 Typography Roles */
+.type-display-small {
+  font-size: 36px;
+  line-height: 44px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.type-headline-medium {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.type-headline-small {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.type-title-large {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.type-title-medium {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0.15px;
+}
+
+.type-body-medium {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0.25px;
+}
+
+.type-body-small {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+}
+
+.type-label-large {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+.type-label-medium {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+
+/* Material Symbols Rounded */
+.m3-icon {
+  font-family: "Material Symbols Rounded";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  transition: font-variation-settings 220ms var(--md-sys-motion-emphasized);
+}
+
+.m3-icon.filled {
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+/* M3 Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--md-sys-color-outline);
+}
+
+/* App Shell Layout */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background-color: var(--md-sys-color-surface);
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.view-container {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 20px 28px 24px;
+  background-color: var(--md-sys-color-surface);
+}
+
+.view-page {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.m3-card.grow {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Frameless Titlebar */
+.m3-titlebar {
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 18px;
+  background-color: var(--md-sys-color-surface);
+  flex-shrink: 0;
+}
+
+.m3-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.m3-titlebar-badge {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.m3-titlebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.m3-win-btn {
+  position: relative;
+  width: 36px;
+  height: 32px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color 150ms var(--md-sys-motion-emphasized),
+    color 150ms var(--md-sys-motion-emphasized);
+}
+
+.m3-win-btn:hover {
+  background-color: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+}
+
+.m3-win-btn.close:hover {
+  background-color: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+/* Full-Height M3 Navigation Rail */
+#navrail-slot {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.m3-nav-rail {
+  width: 88px;
+  height: 100%;
+  background-color: var(--md-sys-color-surface-container);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 0;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+md-filter-chip,
+md-filled-button,
+md-filled-tonal-button,
+md-outlined-button,
+md-text-button,
+md-switch {
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.m3-nav-item {
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface-variant);
+  box-sizing: border-box;
+}
+
+.m3-nav-pill {
+  position: relative;
+  width: 56px;
+  height: 32px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  transition: background-color 250ms var(--md-sys-motion-emphasized),
+    color 250ms var(--md-sys-motion-emphasized);
+}
+
+.m3-nav-item:hover .m3-nav-pill {
+  background-color: var(--md-sys-color-surface-container-highest);
+}
+
+.m3-nav-item.active .m3-nav-pill {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.m3-nav-item.active .m3-nav-label {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+/* M3 Cards (Tonal Elevation ONLY — no box-shadow, no harsh borders) */
+.m3-card {
+  position: relative;
+  background-color: var(--md-sys-color-surface-container);
+  border-radius: 24px;
+  padding: 20px 24px;
+  border: none;
+  transition: background-color 250ms var(--md-sys-motion-emphasized),
+    color 250ms var(--md-sys-motion-emphasized);
+}
+
+.m3-card.interactive {
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.m3-card.interactive:hover {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.m3-card.selected {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+/* Expressive Hero Card */
+.hero-card {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  padding: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.hero-card.connected {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+/* M3 Segmented Button (outline-variant only) */
+.m3-segmented {
+  display: inline-flex;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 20px;
+  overflow: hidden;
+  background-color: var(--md-sys-color-surface-container-low);
+}
+
+.m3-segment-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  transition: background-color 200ms var(--md-sys-motion-emphasized),
+    color 200ms var(--md-sys-motion-emphasized);
+}
+
+.m3-segment-btn + .m3-segment-btn {
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.m3-segment-btn.active {
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+/* Connect Expressive FAB with Morph Animation */
+.connect-fab {
+  position: relative;
+  width: 224px;
+  height: 76px;
+  border: none;
+  border-radius: 28px;
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  font-family: inherit;
+  transition: border-radius 450ms var(--md-sys-motion-emphasized),
+    width 450ms var(--md-sys-motion-emphasized),
+    background-color 300ms var(--md-sys-motion-emphasized),
+    color 300ms var(--md-sys-motion-emphasized),
+    transform 150ms var(--md-sys-motion-emphasized);
+}
+
+.connect-fab:active {
+  transform: scale(0.97);
+}
+
+.connect-fab.connecting {
+  width: 76px;
+  border-radius: 38px;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.connect-fab.connected {
+  width: 224px;
+  border-radius: 18px;
+  background-color: var(--md-sys-color-on-primary-container);
+  color: var(--md-sys-color-primary-container);
+}
+
+/* SnackBar */
+.m3-snackbar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background-color: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-size: 14px;
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms var(--md-sys-motion-emphasized),
+    transform 220ms var(--md-sys-motion-emphasized-decelerate);
+}
+
+.m3-snackbar.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
+/* Utility layout helpers */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.space-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.mono {
+  font-family: var(--md-sys-typescale-mono-font);
+}
+
+.muted {
+  color: var(--md-sys-color-on-surface-variant);
+}
