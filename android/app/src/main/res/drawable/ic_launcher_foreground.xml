@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shield outer shape with keyhole cutout (evenodd) -->
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M54,23 L29,33 L29,51 C29,67.5 39.7,81.7 54,86.5 C68.3,81.7 79,67.5 79,51 L79,33 Z M54,43.5 A6.2,6.2 0 1,0 50.4,54.8 L48.2,65.5 L59.8,65.5 L57.6,54.8 A6.2,6.2 0 0,0 54,43.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="29"
+                android:startY="28"
+                android:endX="79"
+                android:endY="82"
+                android:type="linear">
+                <item android:color="#64E887" android:offset="0.0" />
+                <item android:color="#FFD65A" android:offset="0.28" />
+                <item android:color="#FF5B4D" android:offset="0.54" />
+                <item android:color="#418DFF" android:offset="0.78" />
+                <item android:color="#9C55FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
