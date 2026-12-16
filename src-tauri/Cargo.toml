@@ -1,6 +1,6 @@
 [package]
 name = "pixelvpn"
-version = "0.2.4"
+version = "0.2.5"
 description = "PixelVPN — Desktop VPN Client for Windows 10/11 (sing-box + Material Design 3)"
 authors = ["PixelVPN Team"]
 edition = "2021"

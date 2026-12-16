@@ -36,21 +36,32 @@ pub fn run() {
             let state = Arc::new(AppState::new(app_data_dir.clone(), resource_dir));
 
             // Anti-Dead-Net: emergency shutdown callback for Windows shutdown / logoff / panic
-            let shutdown_state = state.clone();
             let shutdown_dir = app_data_dir.clone();
-            let cleanup_cb: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-                if let Ok(mut core) = shutdown_state.core.try_lock() {
+            let shutdown_cb: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                network_win::terminate_tracked_core_processes();
+                // TUN routes are volatile (route add without /p) and are removed with
+                // the adapter or at reboot. Avoid spawning route.exe while Windows exits.
+                let _ = network_win::disable_system_proxy(&shutdown_dir);
+                let _ = std::fs::remove_file(
+                    shutdown_dir.join(crate::core_manager::SESSION_LOCK_FILE),
+                );
+            });
+            network_win::register_shutdown_handler(shutdown_cb);
+
+            let panic_state = state.clone();
+            let panic_dir = app_data_dir.clone();
+            let panic_cleanup: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                if let Ok(mut core) = panic_state.core.try_lock() {
                     core.force_cleanup_sync();
                 } else {
-                    let _ = network_win::disable_system_proxy(&shutdown_dir);
+                    let _ = network_win::disable_system_proxy(&panic_dir);
                     network_win::cleanup_tun_routes(&[]);
                 }
             });
-            network_win::register_shutdown_handler(cleanup_cb.clone());
 
             let prev_hook = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
-                cleanup_cb();
+                panic_cleanup();
                 prev_hook(info);
             }));
 
@@ -160,7 +171,9 @@ pub fn run() {
         .expect("error while building PixelVPN application");
 
     app.run(|app_handle, event| {
-        if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
+        if !network_win::system_shutdown_started()
+            && matches!(event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit)
+        {
             if let Some(state) = app_handle.try_state::<Arc<AppState>>() {
                 if let Ok(mut core) = state.core.try_lock() {
                     core.force_cleanup_sync();

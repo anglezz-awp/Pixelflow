@@ -31,7 +31,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Pixelflow ${{ github.ref_name }}
-          releaseBody: "Windows installer and portable package. Updates can be installed from the app."
+          releaseBody: "Небольшое улучшение: при выключении Windows VPN-клиент аккуратнее завершает свои процессы и восстанавливает системный прокси, не задерживая выключение компьютера."
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true

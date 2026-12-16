@@ -30,7 +30,7 @@ pub struct CoreManager {
     http: reqwest::Client,
 }
 
-const SESSION_LOCK_FILE: &str = "active_session.lock";
+pub const SESSION_LOCK_FILE: &str = "active_session.lock";
 
 impl CoreManager {
     pub fn new(app_data_dir: PathBuf, resource_dir: Option<PathBuf>) -> Self {
@@ -278,6 +278,7 @@ impl CoreManager {
             self.set_status(app, CoreState::Error, None, config.proxy_mode, Some(msg.clone()));
             msg
         })?;
+        network_win::track_xray_process(Some(&xray_path), child.id());
 
         let recent_xray_logs = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
 
@@ -484,6 +485,8 @@ impl CoreManager {
             .spawn()
             .map_err(|e| format!("Не удалось запустить tun2socks: {e}"))?;
 
+        network_win::track_tun2socks_process(Some(&t2s_path), child.id());
+
         let recent_logs = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
 
         if let Some(stdout) = child.stdout.take() {
@@ -520,6 +523,7 @@ impl CoreManager {
         let mut detected: Option<(u32, String)> = None;
         for _ in 0..20 {
             if let Ok(Some(exit_status)) = child.try_wait() {
+                network_win::track_tun2socks_process(None, None);
                 tokio::time::sleep(Duration::from_millis(80)).await;
                 let logs = recent_logs.lock().await.join(" | ");
                 return Err(format!(
@@ -564,10 +568,12 @@ impl CoreManager {
             let _ = tun.kill().await;
             let _ = tun.wait().await;
         }
+        network_win::track_tun2socks_process(None, None);
         if let Some(mut xray) = self.xray_child.take() {
             let _ = xray.kill().await;
             let _ = xray.wait().await;
         }
+        network_win::track_xray_process(None, None);
 
         taskkill_core_binaries_async().await;
 
@@ -607,9 +613,11 @@ impl CoreManager {
         if let Some(mut tun) = self.tun_child.take() {
             let _ = tun.start_kill();
         }
+        network_win::track_tun2socks_process(None, None);
         if let Some(mut xray) = self.xray_child.take() {
             let _ = xray.start_kill();
         }
+        network_win::track_xray_process(None, None);
         taskkill_core_binaries_sync();
         network_win::cleanup_tun_routes(&self.tun_bypass_ips);
         self.tun_bypass_ips.clear();

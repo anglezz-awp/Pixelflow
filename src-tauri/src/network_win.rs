@@ -799,8 +799,116 @@ pub fn get_system_metrics() -> SystemMetrics {
 }
 
 static SHUTDOWN_CB: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
+static SYSTEM_SHUTDOWN_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static TRACKED_CORE_PROCESSES: OnceLock<std::sync::Mutex<TrackedCoreProcesses>> = OnceLock::new();
 #[cfg(windows)]
 static ORIG_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+#[derive(Clone, Debug)]
+struct TrackedCoreProcess {
+    pid: u32,
+    executable: std::path::PathBuf,
+}
+
+#[derive(Default)]
+struct TrackedCoreProcesses {
+    xray: Option<TrackedCoreProcess>,
+    tun2socks: Option<TrackedCoreProcess>,
+}
+
+fn tracked_process(executable: Option<&Path>, pid: Option<u32>) -> Option<TrackedCoreProcess> {
+    let executable = executable?;
+    Some(TrackedCoreProcess {
+        pid: pid?,
+        executable: std::fs::canonicalize(executable)
+            .unwrap_or_else(|_| executable.to_path_buf()),
+    })
+}
+
+pub fn track_xray_process(executable: Option<&Path>, pid: Option<u32>) {
+    if let Ok(mut processes) = TRACKED_CORE_PROCESSES
+        .get_or_init(Default::default)
+        .lock()
+    {
+        processes.xray = tracked_process(executable, pid);
+    }
+}
+
+pub fn track_tun2socks_process(executable: Option<&Path>, pid: Option<u32>) {
+    if let Ok(mut processes) = TRACKED_CORE_PROCESSES
+        .get_or_init(Default::default)
+        .lock()
+    {
+        processes.tun2socks = tracked_process(executable, pid);
+    }
+}
+
+/// Stops only the sidecar processes this app started, without spawning command-line tools.
+pub fn terminate_tracked_core_processes() {
+    let processes = TRACKED_CORE_PROCESSES
+        .get_or_init(Default::default)
+        .lock()
+        .map(|mut processes| {
+            let tracked = [processes.tun2socks.take(), processes.xray.take()];
+            tracked
+        })
+        .unwrap_or_default();
+
+    #[cfg(windows)]
+    for process in processes.into_iter().flatten() {
+        use std::os::windows::ffi::OsStringExt;
+        use windows::core::PWSTR;
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+            QueryFullProcessImageNameW, TerminateProcess,
+        };
+
+        unsafe {
+            let Ok(handle) = OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                false,
+                process.pid,
+            ) else {
+                continue;
+            };
+
+            let mut image_path = vec![0u16; 32768];
+            let mut image_path_len = image_path.len() as u32;
+            let matches_tracked_executable = QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(image_path.as_mut_ptr()),
+                &mut image_path_len,
+            )
+            .is_ok()
+                && std::ffi::OsString::from_wide(&image_path[..image_path_len as usize])
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&process.executable.to_string_lossy());
+
+            if matches_tracked_executable {
+                let _ = TerminateProcess(handle, 0);
+            }
+            let _ = CloseHandle(handle);
+        }
+    }
+
+    #[cfg(not(windows))]
+    let _ = processes;
+}
+
+pub fn system_shutdown_started() -> bool {
+    SYSTEM_SHUTDOWN_STARTED.load(std::sync::atomic::Ordering::Acquire)
+}
+
+fn begin_system_shutdown() {
+    if !SYSTEM_SHUTDOWN_STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        if let Some(cb) = SHUTDOWN_CB.get() {
+            cb();
+        }
+    }
+}
 
 /// Registers Windows console control handler (`CTRL_SHUTDOWN_EVENT`, `CTRL_LOGOFF_EVENT`, `CTRL_CLOSE_EVENT`).
 pub fn register_shutdown_handler(cb: Arc<dyn Fn() + Send + Sync>) {
@@ -816,9 +924,7 @@ pub fn register_shutdown_handler(cb: Arc<dyn Fn() + Send + Sync>) {
                 ctrl_type,
                 CTRL_SHUTDOWN_EVENT | CTRL_LOGOFF_EVENT | CTRL_CLOSE_EVENT
             ) {
-                if let Some(cb) = SHUTDOWN_CB.get() {
-                    cb();
-                }
+                begin_system_shutdown();
             }
             windows::Win32::Foundation::BOOL(0)
         }
@@ -845,13 +951,12 @@ pub fn subclass_window_for_shutdown(hwnd_raw: isize) {
             wparam: WPARAM,
             lparam: LPARAM,
         ) -> LRESULT {
-            if msg == WM_QUERYENDSESSION || msg == WM_ENDSESSION {
-                if let Some(cb) = SHUTDOWN_CB.get() {
-                    cb();
-                }
-                if msg == WM_QUERYENDSESSION {
-                    return LRESULT(1);
-                }
+            if msg == WM_QUERYENDSESSION {
+                // Windows expects an immediate answer; defer cleanup until WM_ENDSESSION.
+                return LRESULT(1);
+            }
+            if msg == WM_ENDSESSION && wparam.0 != 0 {
+                begin_system_shutdown();
             }
             let prev = ORIG_WNDPROC.load(std::sync::atomic::Ordering::SeqCst);
             let proc_fn: WNDPROC = std::mem::transmute(prev);
