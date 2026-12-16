@@ -112,12 +112,20 @@ object ServerParser {
                     .onSuccess { if (!isPlaceholderNode(it)) nodes += it }
                     .onFailure { lastErr = it }
             }
-            if (nodes.isNotEmpty()) return nodes
+            if (nodes.isNotEmpty()) return nodes.distinctBy { it.rawUri?.trim() }
             throw IllegalArgumentException(lastErr?.message ?: "Не найдено рабочих серверов")
         }
 
         if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-            return parseXrayJsonProfiles(trimmed)
+            runCatching { parseXrayJsonProfiles(trimmed) }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it }
+            val wrappedNodes = runCatching {
+                parseWrappedSubscriptionJson(json.parseToJsonElement(trimmed))
+            }.getOrDefault(emptyList())
+            if (wrappedNodes.isNotEmpty()) return wrappedNodes.distinctBy { it.id }
+            throw IllegalArgumentException("В JSON-ответе не найдено серверов или ссылок подписки")
         }
 
         if (looksLikeClashYaml(trimmed)) {
@@ -127,7 +135,14 @@ object ServerParser {
         val decoded = runCatching { decodeBase64Str(trimmed).trim() }.getOrNull()
         if (!decoded.isNullOrEmpty()) {
             if (decoded.startsWith("[") || decoded.startsWith("{")) {
-                return parseXrayJsonProfiles(decoded)
+                runCatching { parseXrayJsonProfiles(decoded) }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { return it }
+                val wrappedNodes = runCatching {
+                    parseWrappedSubscriptionJson(json.parseToJsonElement(decoded))
+                }.getOrDefault(emptyList())
+                if (wrappedNodes.isNotEmpty()) return wrappedNodes.distinctBy { it.id }
             }
             if (looksLikeClashYaml(decoded)) {
                 return parseClashYaml(decoded)
@@ -141,16 +156,49 @@ object ServerParser {
                         ?.let { nodes += it }
                 }
             }
-            if (nodes.isNotEmpty()) return nodes
+            if (nodes.isNotEmpty()) return nodes.distinctBy { it.rawUri?.trim() }
         }
 
         throw IllegalArgumentException("Нераспознанный формат данных")
     }
 
+    private fun parseWrappedSubscriptionJson(element: JsonElement): List<ServerNode> = when (element) {
+        is JsonPrimitive -> {
+            val value = element.contentOrNull?.trim().orEmpty()
+            if (value.isEmpty()) emptyList()
+            else runCatching { parseImportText(value) }.getOrDefault(emptyList())
+        }
+        is JsonArray -> {
+            val strings = element.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            if (strings.isNotEmpty() && strings.size == element.size) {
+                strings.flatMap { value -> runCatching { parseImportText(value) }.getOrDefault(emptyList()) }
+            } else {
+                element.flatMap { parseWrappedSubscriptionJson(it) }
+            }
+        }
+        is JsonObject -> {
+            val clashNodes = runCatching {
+                parseClashYaml(Json.encodeToString(JsonElement.serializer(), element))
+            }.getOrNull()
+            if (!clashNodes.isNullOrEmpty()) clashNodes
+            else {
+                val profileNodes = parseXrayProfileNodes(element)
+                if (profileNodes.isNotEmpty()) profileNodes
+                else listOf(
+                    "data", "content", "subscription", "config", "message", "text", "result",
+                    "response", "payload", "items", "configs", "servers", "proxies",
+                )
+                    .mapNotNull { element[it] }
+                    .flatMap { parseWrappedSubscriptionJson(it) }
+            }
+        }
+        else -> emptyList()
+    }
+
     fun parseSingleUri(uri: String): ServerNode {
         val trimmed = uri.trim()
         val lower = trimmed.lowercase()
-        return when {
+        val node = when {
             lower.startsWith("vless://") -> parseVless(trimmed)
             lower.startsWith("vmess://") -> parseVmess(trimmed)
             lower.startsWith("trojan://") -> parseTrojan(trimmed)
@@ -160,6 +208,9 @@ object ServerParser {
             lower.startsWith("wireguard://") || lower.startsWith("wg://") -> parseWireguard(trimmed)
             else -> throw IllegalArgumentException("Неподдерживаемая схема: ${trimmed.substringBefore("://")}")
         }
+        require(node.address.isNotBlank() && node.address.none { it.isWhitespace() }) { "Некорректный хост" }
+        require(node.port in 1..65535) { "Некорректный порт" }
+        return node
     }
 
     private fun hasKnownScheme(line: String): Boolean {
@@ -571,10 +622,30 @@ object ServerParser {
             is JsonObject -> listOf(root)
             else -> throw IllegalArgumentException("JSON не является объектом или массивом")
         }
-        val nodes = profiles.mapNotNull { parseSingleXrayProfile(it) }
+        val nodes = profiles.flatMap { parseXrayProfileNodes(it) }
             .filterNot { isPlaceholderNode(it) }
         require(nodes.isNotEmpty()) { "В Xray JSON не найдено рабочих серверов" }
         return nodes
+    }
+
+    private fun parseXrayProfileNodes(profile: JsonObject): List<ServerNode> {
+        val outbounds = profile["outbounds"] as? JsonArray ?: return emptyList()
+        val proxyOutbounds = outbounds.filter { element ->
+            val protocol = (element as? JsonObject)?.get("protocol")?.jsonPrimitive?.contentOrNull
+            protocol in setOf("vless", "vmess", "trojan", "shadowsocks", "wireguard")
+        }
+        val balancers = ((profile["routing"] as? JsonObject)?.get("balancers") as? JsonArray)
+            .orEmpty()
+
+        // A load-balanced profile is one logical server. Otherwise, subscription JSON
+        // often groups several separately named proxy outbounds in one config object.
+        if (proxyOutbounds.size <= 1 || balancers.isNotEmpty()) {
+            return listOfNotNull(parseSingleXrayProfile(profile))
+        }
+
+        return proxyOutbounds.mapNotNull { outbound ->
+            parseSingleXrayProfile(JsonObject(profile + ("outbounds" to JsonArray(listOf(outbound)))))
+        }
     }
 
     private fun parseSingleXrayProfile(profile: JsonObject): ServerNode? {

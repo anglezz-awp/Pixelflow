@@ -14,14 +14,17 @@ import com.pixelflow.vpn.model.PingMethod
 import com.pixelflow.vpn.model.ServerNode
 import com.pixelflow.vpn.model.SubscriptionGroup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -31,6 +34,8 @@ import java.net.Proxy
 import java.net.Socket
 import java.net.URI
 import java.util.concurrent.TimeUnit
+
+class OperatorNoticeException(message: String) : Exception(message)
 
 class NetworkManager(private val repository: AppRepository) {
 
@@ -103,17 +108,21 @@ class NetworkManager(private val repository: AppRepository) {
 
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
+                        val responseText = resp.body.string()
+                        extractOperatorNotice(responseText)?.let { throw OperatorNoticeException(it) }
                         throw IllegalStateException("HTTP ${resp.code} для UA=$ua")
                     }
                     val body = resp.body.string()
                     val headerUserInfo = ServerParser.parseSubscriptionUserInfo(resp.header("subscription-userinfo"))
                     val bodyUserInfo = headerUserInfo ?: extractBodyUserInfo(body)
                     val headerTitle = ServerParser.parseProfileTitle(resp.header("profile-title"))
+                    val operatorNotice = extractOperatorNotice(body)
 
-                    val parsedNodes = ServerParser.parseImportText(body)
+                    val parsedNodes = runCatching { ServerParser.parseImportText(body) }
+                        .getOrElse { if (operatorNotice == null) throw it else emptyList() }
                         .map { it.copy(subscriptionId = subId) }
 
-                    if (parsedNodes.isEmpty()) {
+                    if (parsedNodes.isEmpty() && operatorNotice == null) {
                         throw IllegalStateException("Сервер вернул 0 узлов для UA=$ua")
                     }
 
@@ -131,6 +140,7 @@ class NetworkManager(private val repository: AppRepository) {
                         userInfo = bodyUserInfo,
                         nodeIds = parsedNodes.map { it.id },
                         overrideSpoof = overrideSpoof,
+                        operatorNotice = operatorNotice,
                     )
                     LogBuffer.info("[Sub] Загружено ${parsedNodes.size} серверов (${group.name})")
                     return@withContext group to parsedNodes
@@ -141,6 +151,7 @@ class NetworkManager(private val repository: AppRepository) {
             }
         }
 
+        if (lastError is OperatorNoticeException) throw lastError
         throw IllegalStateException(lastError?.message ?: "Не удалось загрузить подписку")
     }
 
@@ -205,29 +216,55 @@ class NetworkManager(private val repository: AppRepository) {
 
     suspend fun checkExternalIp(isConnected: Boolean, httpPort: Int): IpCheckResult =
         withContext(Dispatchers.IO) {
-            val checkClient = if (isConnected) {
-                client.newBuilder()
-                    .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", httpPort)))
-                    .build()
-            } else {
-                client
-            }
-            val req = Request.Builder()
-                .url("https://ipwho.is/")
-                .header("User-Agent", "Pixelflow/1.0")
-                .get()
+            // A pooled CONNECT tunnel can survive a local proxy server restart and keep
+            // reporting the previous server's exit IP. Give each check an isolated pool.
+            val checkClient = client.newBuilder()
+                .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+                .retryOnConnectionFailure(false)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .callTimeout(7, TimeUnit.SECONDS)
+                .apply {
+                    if (isConnected) {
+                        proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", httpPort)))
+                    }
+                }
                 .build()
-
-            checkClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-                val body = resp.body.string()
-                val obj = Json.parseToJsonElement(body).jsonObject
-                IpCheckResult(
-                    ip = obj["ip"]?.jsonPrimitive?.contentOrNull ?: "—",
-                    country = obj["country"]?.jsonPrimitive?.contentOrNull ?: "Unknown",
-                    countryCode = obj["country_code"]?.jsonPrimitive?.contentOrNull ?: "",
-                )
+            val endpoints = listOf(
+                "https://ipwho.is/" to true,
+                "https://ipapi.co/json/" to true,
+                "https://api.ipify.org" to false,
+            )
+            var lastError: Throwable? = null
+            for ((url, jsonResponse) in endpoints) {
+                try {
+                    val freshUrl = "$url${if ('?' in url) '&' else '?'}_pixelflow=${System.nanoTime()}"
+                    val req = Request.Builder().url(freshUrl)
+                        .header("User-Agent", "Pixelflow/1.0")
+                        .header("Cache-Control", "no-cache, no-store")
+                        .header("Pragma", "no-cache")
+                        .header("Connection", "close")
+                        .get().build()
+                    checkClient.newCall(req).execute().use { resp ->
+                        check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                        val body = resp.body.string().trim()
+                        val obj = if (jsonResponse) Json.parseToJsonElement(body).jsonObject else null
+                        val ip = (obj?.get("ip")?.jsonPrimitive?.contentOrNull ?: body)
+                            .takeIf { it.isNotBlank() && it != "null" }
+                            ?: error("Сервис не вернул IP")
+                        val country = obj?.get("country")?.jsonPrimitive?.contentOrNull
+                            ?: obj?.get("country_name")?.jsonPrimitive?.contentOrNull
+                            ?: "Unknown"
+                        val countryCode = obj?.get("country_code")?.jsonPrimitive?.contentOrNull
+                            ?: ""
+                        return@withContext IpCheckResult(ip, country, countryCode)
+                    }
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    lastError = t
+                }
             }
+            throw IllegalStateException("Не удалось определить внешний IP", lastError)
         }
 
     suspend fun downloadGeoAssets(onStatus: (String, Float) -> Unit) = withContext(Dispatchers.IO) {
@@ -295,5 +332,58 @@ class NetworkManager(private val repository: AppRepository) {
             }
         }
         return null
+    }
+
+    private fun extractOperatorNotice(rawBody: String): String? {
+        fun findNotice(candidate: String): String? {
+            val trimmed = candidate.trim()
+            val jsonObject = runCatching { Json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
+            val source = if (jsonObject != null) {
+                listOf("message", "notice", "error", "detail", "description")
+                    .firstNotNullOfOrNull { key ->
+                        (jsonObject[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    } ?: return null
+            } else {
+                // Never expose a raw JSON/YAML profile as an operator notice.
+                if (trimmed.startsWith("{") || trimmed.startsWith("[") ||
+                    trimmed.lineSequence().any { it.trimStart().startsWith("outbounds:") }
+                ) return null
+                trimmed
+            }
+            val text = source
+                .replace(Regex("(?is)<script[^>]*>.*?</script>|<style[^>]*>.*?</style>"), " ")
+                .replace(Regex("(?s)<[^>]+>"), " ")
+                .replace("&nbsp;", " ", ignoreCase = true)
+                .replace("&amp;", "&", ignoreCase = true)
+            if (Regex(
+                    "(?i)\\b(mixed-port|socks-port|redir-port|external-controller|fake-ip-range|outbounds|routing)\\s*[:=]",
+                ).containsMatchIn(text)
+            ) return null
+            val hasDeviceTerm = Regex("device|устройств", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            val hasLimitTerm = Regex(
+                "limit|limited|maximum|max\\b|exceed|too many|allowed|concurrent|simultaneous|огранич|лимит|максим|превыш|количеств|одновремен",
+                RegexOption.IGNORE_CASE,
+            ).containsMatchIn(text)
+            if (!hasDeviceTerm || !hasLimitTerm) return null
+            val noticeLines = text.lineSequence()
+                .map { it.trim() }
+                .filter { line ->
+                    line.isNotBlank() &&
+                        !Regex("(?i)(vless|vmess|trojan|ss|hysteria2|tuic|wireguard)://").containsMatchIn(line) &&
+                        Regex("device|устройств", RegexOption.IGNORE_CASE).containsMatchIn(line) &&
+                        Regex(
+                            "limit|limited|maximum|max\\b|exceed|too many|allowed|concurrent|simultaneous|огранич|лимит|максим|превыш|количеств|одновремен",
+                            RegexOption.IGNORE_CASE,
+                        ).containsMatchIn(line)
+                }
+                .toList()
+            return noticeLines.joinToString(" ").replace(Regex("\\s+"), " ").take(600).ifBlank { null }
+        }
+
+        findNotice(rawBody)?.let { return it }
+        val trimmed = rawBody.trim()
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) return null
+        val decoded = runCatching { ServerParser.decodeBase64Str(trimmed) }.getOrNull() ?: return null
+        return findNotice(decoded)
     }
 }

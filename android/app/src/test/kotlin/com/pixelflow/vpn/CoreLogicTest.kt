@@ -47,6 +47,24 @@ class CoreLogicTest {
     }
 
     @Test
+    fun subscriptionTextSkipsMetadataBrokenLinksAndDuplicates() {
+        val valid = "vless://550e8400-e29b-41d4-a716-446655440000@1.2.3.4:443#Node"
+        val nodes = ServerParser.parseImportText(
+            """
+            # comment
+            upload=123; download=456; expire=789
+            Traffic: 1 GB
+            My provider title
+            vless://broken
+            $valid
+            $valid
+            """.trimIndent()
+        )
+        assertEquals(1, nodes.size)
+        assertEquals("1.2.3.4", nodes.single().address)
+    }
+
+    @Test
     fun parseXrayJsonProfile_preservesBalancerAndXhttp() {
         val jsonArr = """
             [{
@@ -77,6 +95,36 @@ class CoreLogicTest {
         assertNotNull(out["observatory"])
         val lastRule = out["routing"]!!.jsonObject["rules"]!!.jsonArray.last().jsonObject
         assertEquals("Main_With_VK_Backup", lastRule["balancerTag"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun parseXraySubscriptionWithNamedOutboundsImportsEachServer() {
+        val config = """
+            {
+              "outbounds": [
+                {"tag":"Primary node","protocol":"vless","settings":{"vnext":[{"address":"one.example","port":443,"users":[{"id":"uuid-1"}]}]}},
+                {"tag":"Germany node","protocol":"vless","settings":{"vnext":[{"address":"two.example","port":443,"users":[{"id":"uuid-2"}]}]}},
+                {"tag":"Japan node","protocol":"vless","settings":{"vnext":[{"address":"three.example","port":443,"users":[{"id":"uuid-3"}]}]}}
+              ]
+            }
+        """.trimIndent()
+
+        val nodes = ServerParser.parseImportText(config)
+        assertEquals(3, nodes.size)
+        assertEquals("Primary node", nodes[0].name)
+        assertEquals("Japan node", nodes[2].name)
+    }
+
+    @Test
+    fun parseJsonWrappedClashSubscriptionImportsNamedProxies() {
+        val response = """
+            {"message":"mixed-port: 7890\nsocks-port: 7891\nproxies:\n  - name: 'Frankfurt'\n    type: vless\n    server: one.example\n    port: 443\n    uuid: uuid-1\n  - name: 'Tallinn'\n    type: vless\n    server: two.example\n    port: 443\n    uuid: uuid-2\n  - name: 'Tokyo'\n    type: vless\n    server: three.example\n    port: 443\n    uuid: uuid-3"}
+        """.trimIndent()
+
+        val nodes = ServerParser.parseImportText(response)
+        assertEquals(3, nodes.size)
+        assertEquals("Frankfurt", nodes.first().name)
+        assertEquals("Tokyo", nodes.last().name)
     }
 
     @Test

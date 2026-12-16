@@ -11,6 +11,7 @@ import com.pixelflow.vpn.PixelflowApp
 import com.pixelflow.vpn.core.ServerParser
 import com.pixelflow.vpn.core.XrayConfigGenerator
 import com.pixelflow.vpn.data.LogBuffer
+import com.pixelflow.vpn.data.OperatorNoticeException
 import com.pixelflow.vpn.model.AppConfig
 import com.pixelflow.vpn.model.CoreAssetsStatus
 import com.pixelflow.vpn.model.CoreState
@@ -36,6 +37,7 @@ import com.pixelflow.vpn.vpn.PixelflowVpnService
 import com.pixelflow.vpn.vpn.SubscriptionUpdateWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,9 +45,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 data class MemoryMetrics(
@@ -117,11 +121,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val snackbar: SharedFlow<String> = _snackbar.asSharedFlow()
 
     private var foregroundJob: Job? = null
+    private var serverIpJob: Job? = null
+    private var ipRequestGeneration = 0L
 
     init {
         viewModelScope.launch {
             repo.seedBundledGeoAssetsIfNeeded()
             _assetsStatus.value = repo.getAssetsStatus()
+        }
+        viewModelScope.launch {
+            vpnStatus.collect { status ->
+                if (status.state == CoreState.DISCONNECTED || status.state == CoreState.DISCONNECTING || status.state == CoreState.ERROR) {
+                    serverIpJob?.cancel()
+                    _ipInfo.value = null
+                    _ipChecking.value = false
+                }
+            }
         }
     }
 
@@ -209,11 +224,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectServer(serverId: String) {
+        serverIpJob?.cancel()
+        val generation = ++ipRequestGeneration
+        _ipInfo.value = null
         viewModelScope.launch {
             repo.updateConfig { it.copy(activeServerId = serverId) }
-            if (vpnStatus.value.state == CoreState.CONNECTED) {
+            if (vpnStatus.value.state == CoreState.CONNECTED || vpnStatus.value.state == CoreState.CONNECTING) {
                 PixelflowVpnService.startVpn(app)
                 showMessage("Переключение сервера...")
+                serverIpJob = viewModelScope.launch {
+                    _ipChecking.value = true
+                    try {
+                        val connected = withTimeoutOrNull(30_000L) {
+                            while (true) {
+                                val status = vpnStatus.value
+                                if (status.state == CoreState.CONNECTED && status.activeServerId == serverId) break
+                                if (status.state == CoreState.DISCONNECTED || status.state == CoreState.ERROR) return@withTimeoutOrNull false
+                                delay(200L)
+                            }
+                            true
+                        } ?: false
+                        if (!connected || generation != ipRequestGeneration) return@launch
+                        val config = repo.getCurrentStore().config
+                        val result = net.checkExternalIp(true, config.httpPort)
+                        if (generation == ipRequestGeneration && vpnStatus.value.let {
+                                it.state == CoreState.CONNECTED && it.activeServerId == serverId
+                            }) _ipInfo.value = result
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        if (generation == ipRequestGeneration) showMessage("Не удалось проверить IP: ${t.message}")
+                    } finally {
+                        if (generation == ipRequestGeneration) _ipChecking.value = false
+                    }
+                }
             }
         }
     }
@@ -289,9 +333,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { (group, nodes) ->
                 repo.upsertSubscription(group, nodes)
                 _selectedSubFilter.value = group.id
-                showMessage("Подписка «${group.name}» добавлена (${nodes.size} серв.)")
+                val countText = if (nodes.isEmpty()) "без серверов" else "${nodes.size} серв."
+                val noticeText = group.operatorNotice?.let { " Сообщение оператора: $it" }.orEmpty()
+                showMessage("Подписка «${group.name}» добавлена ($countText).$noticeText")
             }.onFailure {
-                showMessage("Ошибка подписки: ${it.message}")
+                if (it is OperatorNoticeException) showMessage("Сообщение оператора: ${it.message}")
+                else showMessage("Ошибка подписки: ${it.message}")
             }
         }
     }
@@ -304,9 +351,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 net.fetchSubscription(sub.url, sub.id, sub.name, cur.config.deviceSpoof, sub.overrideSpoof)
             }.onSuccess { (group, nodes) ->
                 repo.upsertSubscription(group, nodes)
-                showMessage("Подписка «${group.name}» обновлена (${nodes.size} серв.)")
+                val countText = if (nodes.isEmpty()) "без серверов" else "${nodes.size} серв."
+                val noticeText = group.operatorNotice?.let { " Сообщение оператора: $it" }.orEmpty()
+                showMessage("Подписка «${group.name}» обновлена ($countText).$noticeText")
             }.onFailure {
-                showMessage("Ошибка обновления: ${it.message}")
+                if (it is OperatorNoticeException) showMessage("Сообщение оператора: ${it.message}")
+                else showMessage("Ошибка обновления: ${it.message}")
             }
         }
     }
@@ -429,16 +479,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkExternalIp() {
         if (_ipChecking.value) return
-        viewModelScope.launch {
+        serverIpJob?.cancel()
+        val generation = ++ipRequestGeneration
+        val serverId = vpnStatus.value.activeServerId
+        serverIpJob = viewModelScope.launch {
             _ipChecking.value = true
             try {
                 val connected = vpnStatus.value.state == CoreState.CONNECTED
                 val httpPort = repo.getCurrentStore().config.httpPort
-                _ipInfo.value = net.checkExternalIp(connected, httpPort)
+                val result = net.checkExternalIp(connected, httpPort)
+                if (generation == ipRequestGeneration &&
+                    (!connected || vpnStatus.value.let { it.state == CoreState.CONNECTED && it.activeServerId == serverId })
+                ) _ipInfo.value = result
             } catch (t: Throwable) {
-                showMessage("Ошибка проверки IP: ${t.message}")
+                if (generation == ipRequestGeneration && t !is CancellationException) {
+                    showMessage("Ошибка проверки IP: ${t.message}")
+                }
             } finally {
-                _ipChecking.value = false
+                if (generation == ipRequestGeneration) _ipChecking.value = false
             }
         }
     }

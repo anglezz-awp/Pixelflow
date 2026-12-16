@@ -435,6 +435,14 @@ private fun SubscriptionInfoCard(
                 }
             }
 
+            sub.operatorNotice?.let { notice ->
+                Text(
+                    text = "Сообщение оператора: $notice",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -179,6 +179,7 @@ data class SubscriptionGroup(
     val userInfo: SubscriptionUserInfo? = null,
     val nodeIds: List<String> = emptyList(),
     val overrideSpoof: DeviceSpoofConfig? = null,
+    val operatorNotice: String? = null,
 )
 
 @Serializable
