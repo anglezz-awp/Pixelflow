@@ -23,7 +23,6 @@ import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -50,13 +49,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.pixelflow.vpn.data.LogBuffer
 import com.pixelflow.vpn.model.CoreState
 import com.pixelflow.vpn.model.NavTab
 import com.pixelflow.vpn.model.ProxyMode
 import com.pixelflow.vpn.ui.MainViewModel
 import com.pixelflow.vpn.ui.screens.HomeScreen
-import com.pixelflow.vpn.ui.screens.LogsScreen
 import com.pixelflow.vpn.ui.screens.RoutingScreen
 import com.pixelflow.vpn.ui.screens.ServersScreen
 import com.pixelflow.vpn.ui.screens.SettingsScreen
@@ -96,7 +93,6 @@ private fun PixelflowRootScreen(viewModel: MainViewModel) {
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val loadingApps by viewModel.loadingApps.collectAsStateWithLifecycle()
     val configPreview by viewModel.configPreview.collectAsStateWithLifecycle()
-    val logs by viewModel.logs.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -310,11 +306,6 @@ private fun PixelflowRootScreen(viewModel: MainViewModel) {
                             onCopyConfig = { json -> copyToClipboard(json, "config.json скопирован") },
                         )
 
-                        NavTab.LOGS -> LogsScreen(
-                            logs = logs,
-                            onClearLogs = LogBuffer::clear,
-                        )
-
                         NavTab.SETTINGS -> SettingsScreen(
                             store = store,
                             assetsStatus = assetsStatus,
@@ -328,6 +319,7 @@ private fun PixelflowRootScreen(viewModel: MainViewModel) {
                             onUpdateAutoSubHours = viewModel::updateAutoUpdateSubHours,
                             onUpdateAutoConnectOnBoot = viewModel::updateAutoConnectOnBoot,
                             onUpdateLogLevel = viewModel::updateLogLevel,
+                            onSetPingMethod = viewModel::setPingMethod,
                             onShowMessage = viewModel::showMessage,
                         )
                     }
@@ -341,6 +333,5 @@ private fun tabIcon(tab: NavTab) = when (tab) {
     NavTab.HOME -> Icons.Rounded.Shield
     NavTab.SERVERS -> Icons.Rounded.Dns
     NavTab.ROUTING -> Icons.AutoMirrored.Rounded.AltRoute
-    NavTab.LOGS -> Icons.Rounded.Terminal
     NavTab.SETTINGS -> Icons.Rounded.Settings
 }

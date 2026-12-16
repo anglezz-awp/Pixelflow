@@ -228,6 +228,14 @@ data class SplitTunnelingConfig(
 )
 
 @Serializable
+enum class PingMethod(val label: String, val description: String) {
+    TCP("TCP", "TCP-подключение к адресу и порту сервера"),
+    ICMP("ICMP", "ICMP echo-запрос (системный ping)"),
+    HTTP("HTTP", "HTTP HEAD-запрос к серверу"),
+    HTTP_GET("HTTP GET", "HTTP GET-запрос к серверу"),
+}
+
+@Serializable
 data class DnsConfig(
     val remoteDns: String = "https://1.1.1.1/dns-query",
     val directDns: String = "https://77.88.8.8/dns-query",
@@ -284,6 +292,7 @@ data class AppConfig(
     val deviceSpoof: DeviceSpoofConfig = DeviceSpoofConfig(),
     val autoUpdateSubHours: Int = 0,
     val batterySaverStatsOnlyForeground: Boolean = true,
+    val pingMethod: PingMethod = PingMethod.TCP,
 )
 
 @Serializable
@@ -350,6 +359,5 @@ enum class NavTab(val label: String) {
     HOME("Главная"),
     SERVERS("Серверы"),
     ROUTING("Маршруты"),
-    LOGS("Логи"),
     SETTINGS("Настройки")
 }

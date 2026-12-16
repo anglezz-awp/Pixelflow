@@ -10,6 +10,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.pixelflow.vpn.core.ServerParser
 import com.pixelflow.vpn.model.DeviceSpoofConfig
 import com.pixelflow.vpn.model.IpCheckResult
+import com.pixelflow.vpn.model.PingMethod
 import com.pixelflow.vpn.model.ServerNode
 import com.pixelflow.vpn.model.SubscriptionGroup
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -53,6 +55,13 @@ class NetworkManager(private val repository: AppRepository) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    private val pingClient = client.newBuilder()
+        .connectTimeout(3500, TimeUnit.MILLISECONDS)
+        .readTimeout(3500, TimeUnit.MILLISECONDS)
+        .callTimeout(4500, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
         .build()
 
     suspend fun fetchSubscription(
@@ -135,23 +144,64 @@ class NetworkManager(private val repository: AppRepository) {
         throw IllegalStateException(lastError?.message ?: "Не удалось загрузить подписку")
     }
 
-    suspend fun pingNode(node: ServerNode): Int? = withContext(Dispatchers.IO) {
-        val start = System.nanoTime()
-        runCatching {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(node.address, node.port), 3500)
-            }
-            ((System.nanoTime() - start) / 1_000_000L).toInt().coerceAtLeast(1)
-        }.getOrNull()
+    suspend fun pingNode(
+        node: ServerNode,
+        method: PingMethod = PingMethod.TCP,
+    ): Int? = withContext(Dispatchers.IO) {
+        when (method) {
+            PingMethod.TCP -> pingTcp(node)
+            // ICMP/HTTP могут быть недоступны для конкретного хоста — мягко откатываемся на TCP.
+            PingMethod.ICMP -> pingIcmp(node) ?: pingTcp(node)
+            PingMethod.HTTP -> pingHttp(node, useGet = false) ?: pingTcp(node)
+            PingMethod.HTTP_GET -> pingHttp(node, useGet = true) ?: pingTcp(node)
+        }
     }
 
-    suspend fun pingAll(nodes: List<ServerNode>): Map<String, Int?> = coroutineScope {
+    suspend fun pingAll(
+        nodes: List<ServerNode>,
+        method: PingMethod = PingMethod.TCP,
+    ): Map<String, Int?> = coroutineScope {
         nodes.map { node ->
             async(Dispatchers.IO) {
-                node.id to pingNode(node)
+                node.id to pingNode(node, method)
             }
         }.awaitAll().toMap()
     }
+
+    private fun pingTcp(node: ServerNode): Int? = runCatching {
+        val start = System.nanoTime()
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(node.address.trim().trim('[', ']'), node.port), 3500)
+        }
+        ((System.nanoTime() - start) / 1_000_000L).toInt().coerceAtLeast(1)
+    }.getOrNull()
+
+    private fun pingIcmp(node: ServerNode): Int? = runCatching {
+        val start = System.nanoTime()
+        val address = InetAddress.getByName(node.address.trim().trim('[', ']'))
+        if (address.isReachable(3500)) {
+            ((System.nanoTime() - start) / 1_000_000L).toInt().coerceAtLeast(1)
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun pingHttp(node: ServerNode, useGet: Boolean): Int? = runCatching {
+        val host = node.address.trim().trim('[', ']')
+        val formattedHost = if (host.contains(':')) "[$host]" else host
+        val scheme = if (node.port == 443 || node.port == 8443) "https" else "http"
+        val request = Request.Builder()
+            .url("$scheme://$formattedHost:${node.port}/")
+            .header("User-Agent", "Pixelflow/1.0 (ping)")
+            .apply { if (useGet) get() else head() }
+            .build()
+        val start = System.nanoTime()
+        pingClient.newCall(request).execute().use { response ->
+            // Любой HTTP-ответ (включая 4xx/5xx) означает, что хост доступен.
+            response.code
+        }
+        ((System.nanoTime() - start) / 1_000_000L).toInt().coerceAtLeast(1)
+    }.getOrNull()
 
     suspend fun checkExternalIp(isConnected: Boolean, httpPort: Int): IpCheckResult =
         withContext(Dispatchers.IO) {

@@ -259,38 +259,61 @@ class PixelflowVpnService : VpnService() {
             builder.setMetered(false)
         }
 
-        val st = config.splitTunneling
-        when (st.mode) {
-            SplitTunnelMode.DISABLED -> {
-                runCatching { builder.addDisallowedApplication(packageName) }
-            }
-            SplitTunnelMode.EXCLUDE_SELECTED -> {
-                runCatching { builder.addDisallowedApplication(packageName) }
-                for (pkg in st.packages) {
-                    if (pkg != packageName) {
-                        runCatching { builder.addDisallowedApplication(pkg) }
-                    }
-                }
-            }
-            SplitTunnelMode.INCLUDE_ONLY_SELECTED -> {
-                var addedAny = false
-                for (pkg in st.packages) {
-                    if (pkg != packageName) {
-                        runCatching {
-                            builder.addAllowedApplication(pkg)
-                            addedAny = true
-                        }
-                    }
-                }
-                if (!addedAny) {
-                    runCatching { builder.addDisallowedApplication(packageName) }
-                }
-            }
-        }
+        applySplitTunneling(builder, config)
 
         return builder.establish()
             ?: throw IllegalStateException("Не удалось создать TUN-интерфейс (разрешение не выдано)")
     }
+
+    private fun applySplitTunneling(builder: Builder, config: AppConfig) {
+        val st = config.splitTunneling
+        val ownPackage = packageName
+        // Чистим дубли, пустые значения, собственный пакет и уже удалённые приложения:
+        // addAllowedApplication/addDisallowedApplication бросают NameNotFoundException для неизвестных пакетов.
+        val selected = st.packages.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != ownPackage }
+            .distinct()
+            .filter { isPackageInstalled(it) }
+            .toList()
+
+        when (st.mode) {
+            SplitTunnelMode.DISABLED -> {
+                // Собственное приложение всегда вне туннеля, чтобы не зациклить трафик.
+                runCatching { builder.addDisallowedApplication(ownPackage) }
+                    .onFailure { LogBuffer.warn("[SplitTunnel] Не удалось исключить $ownPackage: ${it.message}") }
+                LogBuffer.info("[SplitTunnel] Выключен: VPN для всех приложений")
+            }
+            SplitTunnelMode.EXCLUDE_SELECTED -> {
+                // Чёрный список: выбранные приложения идут в обход VPN.
+                // Используется только addDisallowedApplication (не смешиваем с addAllowedApplication).
+                runCatching { builder.addDisallowedApplication(ownPackage) }
+                selected.forEach { pkg ->
+                    runCatching { builder.addDisallowedApplication(pkg) }
+                        .onFailure { LogBuffer.warn("[SplitTunnel] Не удалось исключить $pkg: ${it.message}") }
+                }
+                LogBuffer.info("[SplitTunnel] Чёрный список: ${selected.size} прил. в обход VPN")
+            }
+            SplitTunnelMode.INCLUDE_ONLY_SELECTED -> {
+                // Белый список: только выбранные приложения идут через VPN.
+                if (selected.isEmpty()) {
+                    runCatching { builder.addDisallowedApplication(ownPackage) }
+                    LogBuffer.warn("[SplitTunnel] Белый список пуст — VPN применяется ко всем приложениям")
+                } else {
+                    selected.forEach { pkg ->
+                        runCatching { builder.addAllowedApplication(pkg) }
+                            .onFailure { LogBuffer.warn("[SplitTunnel] Не удалось добавить $pkg в белый список: ${it.message}") }
+                    }
+                    LogBuffer.info("[SplitTunnel] Белый список: ${selected.size} прил. через VPN")
+                }
+            }
+        }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean = runCatching {
+        packageManager.getApplicationInfo(pkg, 0)
+        true
+    }.getOrDefault(false)
 
     private fun writeHevTunConfig(config: AppConfig): File {
         val yml = buildString {

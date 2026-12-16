@@ -22,6 +22,7 @@ import com.pixelflow.vpn.model.InstalledAppInfo
 import com.pixelflow.vpn.model.IpCheckResult
 import com.pixelflow.vpn.model.NavTab
 import com.pixelflow.vpn.model.PersistedStore
+import com.pixelflow.vpn.model.PingMethod
 import com.pixelflow.vpn.model.ProxyMode
 import com.pixelflow.vpn.model.RoutingPreset
 import com.pixelflow.vpn.model.RoutingRule
@@ -346,8 +347,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pingServer(serverId: String) {
         viewModelScope.launch {
-            val node = repo.getCurrentStore().servers.firstOrNull { it.id == serverId } ?: return@launch
-            val ms = net.pingNode(node)
+            val store = repo.getCurrentStore()
+            val node = store.servers.firstOrNull { it.id == serverId } ?: return@launch
+            val ms = net.pingNode(node, store.config.pingMethod)
             repo.updateStore { cur ->
                 cur.copy(
                     servers = cur.servers.map {
@@ -369,7 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _pingingActive.value = true
             try {
-                val ms = net.pingNode(active)
+                val ms = net.pingNode(active, repo.getCurrentStore().config.pingMethod)
                 repo.updateStore { cur ->
                     cur.copy(
                         servers = cur.servers.map {
@@ -389,15 +391,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _pingingAll.value = true
             try {
+                val store = repo.getCurrentStore()
                 val filter = _selectedSubFilter.value
-                val targets = repo.getCurrentStore().servers.filter {
+                val targets = store.servers.filter {
                     when (filter) {
                         "all" -> true
                         "manual" -> it.subscriptionId == null
                         else -> it.subscriptionId == filter
                     }
                 }
-                val results = net.pingAll(targets)
+                val results = net.pingAll(targets, store.config.pingMethod)
                 repo.updateStore { cur ->
                     cur.copy(
                         servers = cur.servers.map { node ->
@@ -437,6 +440,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _ipChecking.value = false
             }
+        }
+    }
+
+    fun setPingMethod(method: PingMethod) {
+        viewModelScope.launch {
+            repo.updateConfig { it.copy(pingMethod = method) }
+            showMessage("Метод проверки пинга: ${method.label}")
         }
     }
 

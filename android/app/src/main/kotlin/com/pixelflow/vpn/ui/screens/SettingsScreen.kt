@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DevicesOther
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import com.pixelflow.vpn.model.DeviceSpoofConfig
 import com.pixelflow.vpn.model.DeviceSpoofPreset
 import com.pixelflow.vpn.model.HwidMode
 import com.pixelflow.vpn.model.PersistedStore
+import com.pixelflow.vpn.model.PingMethod
 import com.pixelflow.vpn.model.ThemeConfig
 import com.pixelflow.vpn.model.ThemeMode
 import com.pixelflow.vpn.model.ThemeStyle
@@ -89,6 +91,7 @@ fun SettingsScreen(
     onUpdateAutoSubHours: (Int) -> Unit,
     onUpdateAutoConnectOnBoot: (Boolean) -> Unit,
     onUpdateLogLevel: (String) -> Unit,
+    onSetPingMethod: (PingMethod) -> Unit,
     onShowMessage: (String) -> Unit,
 ) {
     val cfg = store.config
@@ -293,6 +296,52 @@ fun SettingsScreen(
                 ) {
                     Text("Сохранить профиль устройства")
                 }
+            }
+        }
+
+        // Ping / latency check method
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column {
+                        Text("Метод проверки пинга", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Используется при проверке и сортировке серверов",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PingMethod.entries.forEach { method ->
+                        FilterChip(
+                            selected = cfg.pingMethod == method,
+                            onClick = { onSetPingMethod(method) },
+                            label = { Text(method.label) },
+                        )
+                    }
+                }
+
+                Text(
+                    cfg.pingMethod.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 

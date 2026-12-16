@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DevicesOther
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
@@ -104,17 +107,37 @@ fun ServersScreen(
 ) {
     var showAddSubDialog by remember { mutableStateOf(false) }
     var spoofDialogSub by remember { mutableStateOf<SubscriptionGroup?>(null) }
+    var collapsedSubs by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    val filtered = remember(store.servers, selectedFilter) {
-        store.servers.filter {
-            when (selectedFilter) {
-                "all" -> true
-                "manual" -> it.subscriptionId == null
-                else -> it.subscriptionId == selectedFilter
+    val subscriptions = store.subscriptions
+    // Группируем серверы по подпискам (с фолбэком по nodeIds для старых сохранённых данных),
+    // чтобы серверы подписок не терялись при фильтре "Все".
+    val nodesBySub = remember(store.servers, subscriptions) {
+        val claimed = mutableSetOf<String>()
+        subscriptions.associate { sub ->
+            val direct = store.servers.filter { it.subscriptionId == sub.id }
+            val candidates = if (direct.isNotEmpty()) {
+                direct
+            } else {
+                store.servers.filter { it.subscriptionId == null && it.id in sub.nodeIds }
             }
+            val nodes = candidates.filter { it.id !in claimed }
+            claimed += nodes.map { it.id }
+            sub.id to nodes
         }
     }
-    val activeSub = store.subscriptions.firstOrNull { it.id == selectedFilter }
+    val claimedIds = nodesBySub.values.flatten().mapTo(mutableSetOf()) { it.id }
+    val unclaimedServers = store.servers.filter { it.id !in claimedIds }
+    val manualServers = store.servers.filter { it.subscriptionId == null }
+    val activeSub = subscriptions.firstOrNull { it.id == selectedFilter }
+    val allMode = selectedFilter == "all"
+
+    val filtered: List<ServerNode> = when {
+        allMode -> store.servers
+        activeSub != null -> nodesBySub[activeSub.id].orEmpty()
+        selectedFilter == "manual" -> manualServers
+        else -> emptyList()
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -173,10 +196,11 @@ fun ServersScreen(
                     label = { Text("Вручную") },
                 )
                 store.subscriptions.forEach { sub ->
+                    val count = nodesBySub[sub.id]?.size ?: sub.nodeIds.size
                     FilterChip(
                         selected = selectedFilter == sub.id,
                         onClick = { onSelectFilter(sub.id) },
-                        label = { Text("${sub.name} (${sub.nodeIds.size})") },
+                        label = { Text("${sub.name} ($count)") },
                     )
                 }
             }
@@ -198,135 +222,20 @@ fun ServersScreen(
             }
         }
 
-        // Subscription Info Cards (shown both in "Все" and when a specific subscription filter is active)
-        val visibleSubs = when {
-            activeSub != null -> listOf(activeSub)
-            selectedFilter == "all" -> store.subscriptions
-            else -> emptyList()
-        }
-        items(visibleSubs, key = { "sub_${it.id}" }) { sub ->
-            val ui = sub.userInfo
-            val used = ui?.let { it.upload + it.download } ?: 0L
-            val total = ui?.total ?: 0L
-            val remaining = if (total > 0L) (total - used).coerceAtLeast(0L) else 0L
-            val ratio = if (total > 0L) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-            val activeSpoof = sub.overrideSpoof ?: store.config.deviceSpoof
-            val (expireDate, expireStatus) = if (ui != null) {
-                formatExpireDetails(ui.expire)
-            } else {
-                "Нет данных" to "Нажмите «Обновить»"
-            }
-
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(sub.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "${sub.nodeIds.size} узел.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Срок подписки", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(expireDate, style = MaterialTheme.typography.titleSmall)
-                                Text(expireStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Лимит трафика", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = if (ui == null) "Нет данных" else if (total > 0L) formatBytes(total) else "Безлимит",
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text = when {
-                                        ui == null -> "Нет заголовка"
-                                        total > 0L -> "Ост: ${formatBytes(remaining)}"
-                                        else -> "Расход: ${formatBytes(used)}"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    if (ui != null && total > 0L) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LinearProgressIndicator(
-                                progress = { ratio },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                            )
-                            Text(
-                                text = "Использовано ${formatBytes(used)} из ${formatBytes(total)} (${(ratio * 100).toInt()}%)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Устройство: ${activeSpoof.deviceOs} (${activeSpoof.deviceModel}) • UA: ${activeSpoof.userAgent}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilledTonalButton(onClick = { onUpdateSubscription(sub.id) }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text("Обновить")
-                        }
-                        OutlinedButton(onClick = { spoofDialogSub = sub }) {
-                            Icon(Icons.Rounded.DevicesOther, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text("Маскировка")
-                        }
-                        TextButton(onClick = { onDeleteSubscription(sub.id) }) {
-                            Text("Удалить", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
+        fun LazyListScope.serverCard(node: ServerNode, keyPrefix: String) {
+            item(key = "${keyPrefix}_${node.id}") {
+                ServerCardItem(
+                    node = node,
+                    isActive = node.id == store.config.activeServerId,
+                    onClick = { onSelectServer(node.id) },
+                    onPing = { onPingServer(node.id) },
+                    onDelete = { onDeleteServer(node.id) },
+                )
             }
         }
 
-        if (filtered.isEmpty()) {
-            item {
+        fun LazyListScope.emptyServersCard(key: String) {
+            item(key = key) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -340,15 +249,92 @@ fun ServersScreen(
                     )
                 }
             }
+        }
+
+        if (allMode) {
+            // "Все серверы": карточка каждой подписки + её серверы (аккордеон).
+            subscriptions.forEach { sub ->
+                val nodes = nodesBySub[sub.id].orEmpty()
+                val expanded = sub.id !in collapsedSubs
+                item(key = "sub_${sub.id}") {
+                    SubscriptionInfoCard(
+                        sub = sub,
+                        nodeCount = nodes.size,
+                        globalSpoof = store.config.deviceSpoof,
+                        showToggle = true,
+                        expanded = expanded,
+                        onToggle = {
+                            collapsedSubs = if (expanded) collapsedSubs + sub.id else collapsedSubs - sub.id
+                        },
+                        onUpdate = { onUpdateSubscription(sub.id) },
+                        onSpoof = { spoofDialogSub = sub },
+                        onDelete = { onDeleteSubscription(sub.id) },
+                    )
+                }
+                if (expanded) {
+                    if (nodes.isEmpty()) {
+                        item(key = "sub_empty_${sub.id}") {
+                            Text(
+                                text = "Серверы подписки «${sub.name}» не загружены. Нажмите «Обновить».",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+                    } else {
+                        nodes.forEach { node -> serverCard(node, "sub_${sub.id}") }
+                    }
+                }
+            }
+
+            if (unclaimedServers.isNotEmpty()) {
+                item(key = "unclaimed_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Добавленные вручную", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "${unclaimedServers.size} узел.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                unclaimedServers.forEach { node -> serverCard(node, "unclaimed") }
+            }
+
+            if (store.servers.isEmpty()) {
+                emptyServersCard("empty_all")
+            }
         } else {
-            items(filtered, key = { it.id }) { node ->
-                ServerCardItem(
-                    node = node,
-                    isActive = node.id == store.config.activeServerId,
-                    onClick = { onSelectServer(node.id) },
-                    onPing = { onPingServer(node.id) },
-                    onDelete = { onDeleteServer(node.id) },
-                )
+            if (activeSub != null) {
+                val nodes = nodesBySub[activeSub.id].orEmpty()
+                item(key = "sub_${activeSub.id}") {
+                    SubscriptionInfoCard(
+                        sub = activeSub,
+                        nodeCount = nodes.size,
+                        globalSpoof = store.config.deviceSpoof,
+                        showToggle = false,
+                        expanded = true,
+                        onToggle = {},
+                        onUpdate = { onUpdateSubscription(activeSub.id) },
+                        onSpoof = { spoofDialogSub = activeSub },
+                        onDelete = { onDeleteSubscription(activeSub.id) },
+                    )
+                }
+                if (nodes.isEmpty()) {
+                    emptyServersCard("empty_sub_${activeSub.id}")
+                } else {
+                    nodes.forEach { node -> serverCard(node, "sub_${activeSub.id}") }
+                }
+            } else if (filtered.isEmpty()) {
+                emptyServersCard("empty_filtered")
+            } else {
+                filtered.forEach { node -> serverCard(node, "filtered") }
             }
         }
 
@@ -381,6 +367,157 @@ fun ServersScreen(
                 onUpdateSubSpoof(sub.id, override)
             },
         )
+    }
+}
+
+@Composable
+private fun SubscriptionInfoCard(
+    sub: SubscriptionGroup,
+    nodeCount: Int,
+    globalSpoof: DeviceSpoofConfig,
+    showToggle: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onUpdate: () -> Unit,
+    onSpoof: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val ui = sub.userInfo
+    val used = ui?.let { it.upload + it.download } ?: 0L
+    val total = ui?.total ?: 0L
+    val remaining = if (total > 0L) (total - used).coerceAtLeast(0L) else 0L
+    val ratio = if (total > 0L) (used.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val activeSpoof = sub.overrideSpoof ?: globalSpoof
+    val (expireDate, expireStatus) = if (ui != null) {
+        formatExpireDetails(ui.expire)
+    } else {
+        "Нет данных" to "Нажмите «Обновить»"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = sub.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "$nodeCount узел.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+                if (showToggle) {
+                    IconButton(
+                        onClick = onToggle,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (expanded) "Свернуть серверы подписки" else "Развернуть серверы подписки",
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Срок подписки", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(expireDate, style = MaterialTheme.typography.titleSmall)
+                        Text(expireStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Лимит трафика", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = if (ui == null) "Нет данных" else if (total > 0L) formatBytes(total) else "Безлимит",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = when {
+                                ui == null -> "Нет заголовка"
+                                total > 0L -> "Ост: ${formatBytes(remaining)}"
+                                else -> "Расход: ${formatBytes(used)}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (ui != null && total > 0L) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinearProgressIndicator(
+                        progress = { ratio },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
+                    Text(
+                        text = "Использовано ${formatBytes(used)} из ${formatBytes(total)} (${(ratio * 100).toInt()}%)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Text(
+                text = "Устройство: ${activeSpoof.deviceOs} (${activeSpoof.deviceModel}) • UA: ${activeSpoof.userAgent}",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(onClick = onUpdate) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Обновить")
+                }
+                OutlinedButton(onClick = onSpoof) {
+                    Icon(Icons.Rounded.DevicesOther, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Маскировка")
+                }
+                TextButton(onClick = onDelete) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
     }
 }
 
