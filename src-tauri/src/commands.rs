@@ -5,9 +5,7 @@ use crate::models::{
     LogEntry, ProcessInfo, ServerNode, SubscriptionGroup, SystemMetrics,
 };
 use crate::network_win;
-use crate::parser::{
-    decode_base64_str, parse_import_text, parse_profile_title, parse_subscription_userinfo,
-};
+use crate::parser::{parse_import_text, parse_profile_title, parse_subscription_userinfo};
 use crate::tray;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -257,10 +255,14 @@ async fn fetch_subscription_once(
     } else {
         custom_hwid.trim().to_string()
     };
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(str::to_string))
+        .unwrap_or_else(|| "invalid URL".to_string());
     sub_log(
         app,
         "INFO",
-        format!("[Sub] Requesting {url} with User-Agent: {user_agent}, X-HWID: {hwid}"),
+        format!("[Sub] Requesting subscription from {host} with User-Agent: {user_agent}"),
     );
 
     let client = reqwest::Client::builder()
@@ -278,22 +280,27 @@ async fn fetch_subscription_once(
         .send()
         .await
         .map_err(|e| {
-            let msg = format!("Ошибка запроса ({user_agent}): {e}");
+            let msg = format!(
+                "Ошибка запроса к {host} ({user_agent}): {}",
+                e.without_url()
+            );
             sub_log(app, "ERROR", format!("[Sub] {msg}"));
             msg
         })?;
 
     let status = resp.status();
-    let headers_summary = resp
+    let content_type = resp
         .headers()
-        .iter()
-        .map(|(k, v)| format!("{}: {}", k.as_str(), v.to_str().unwrap_or("<bin>")))
-        .collect::<Vec<_>>()
-        .join(" | ");
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("unknown");
+    let content_length = resp.content_length().unwrap_or_default();
     sub_log(
         app,
         "INFO",
-        format!("[Sub] HTTP {status} (UA={user_agent}) | Headers: {headers_summary}"),
+        format!(
+            "[Sub] HTTP {status} (UA={user_agent}, content-type={content_type}, bytes={content_length})"
+        ),
     );
 
     if !status.is_success() {
@@ -313,21 +320,11 @@ async fn fetch_subscription_once(
         .and_then(parse_profile_title);
 
     let body = resp.text().await.map_err(|e| e.to_string())?;
-    let raw_preview: String = body.chars().take(300).collect();
     sub_log(
         app,
         "INFO",
-        format!("[Sub] Raw body ({} bytes) preview: {}", body.len(), raw_preview),
+        format!("[Sub] Received response body ({} bytes)", body.len()),
     );
-
-    if let Ok(decoded) = decode_base64_str(body.trim()) {
-        let dec_preview: String = decoded.chars().take(300).collect();
-        sub_log(
-            app,
-            "INFO",
-            format!("[Sub] Base64 decoded ({} bytes) preview: {}", decoded.len(), dec_preview),
-        );
-    }
 
     let mut nodes = parse_import_text(&body).map_err(|e| {
         let msg = format!("UA={user_agent}, HTTP={status}: {e}");
@@ -730,40 +727,97 @@ pub async fn check_external_ip(state: State<'_, Arc<AppState>>) -> Result<IpChec
 
     let mut builder = reqwest::Client::builder()
         .user_agent("PixelVPN/0.1.0")
-        .timeout(std::time::Duration::from_secs(10));
+        .timeout(std::time::Duration::from_secs(8))
+        .pool_max_idle_per_host(0);
 
     if is_connected {
         let proxy_url = format!("http://127.0.0.1:{http_port}");
-        if let Ok(proxy) = reqwest::Proxy::all(&proxy_url) {
-            builder = builder.proxy(proxy);
-        }
+        let proxy = reqwest::Proxy::all(&proxy_url)
+            .map_err(|e| format!("Не удалось настроить локальный прокси проверки IP: {e}"))?;
+        builder = builder.proxy(proxy);
     }
 
     let client = builder.build().map_err(|e| e.to_string())?;
-    let v: serde_json::Value = client
-        .get("https://ipwho.is/")
-        .send()
-        .await
-        .map_err(|e| format!("Ошибка запроса IP: {e}"))?
-        .json()
-        .await
-        .map_err(|e| format!("Ошибка разбора ответа IP: {e}"))?;
+    let endpoints = [
+        ("https://ipwho.is/", true),
+        ("https://ipapi.co/json/", true),
+        ("https://api.ipify.org", false),
+    ];
+    let cache_buster = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let mut last_error = "Сервисы проверки не вернули внешний IP".to_string();
 
-    Ok(IpCheckResult {
-        ip: v
-            .get("ip")
-            .and_then(|s| s.as_str())
-            .unwrap_or("—")
-            .to_string(),
-        country: v
-            .get("country")
-            .and_then(|s| s.as_str())
+    for (endpoint, json_response) in endpoints {
+        let separator = if endpoint.contains('?') { '&' } else { '?' };
+        let url = format!("{endpoint}{separator}_pixelflow={cache_buster}");
+        let response = client
+            .get(url)
+            .header(reqwest::header::CACHE_CONTROL, "no-cache, no-store")
+            .header(reqwest::header::PRAGMA, "no-cache")
+            .header(reqwest::header::CONNECTION, "close")
+            .send()
+            .await;
+        let response = match response {
+            Ok(response) if response.status().is_success() => response,
+            Ok(response) => {
+                last_error = format!("HTTP {} от сервиса проверки IP", response.status());
+                continue;
+            }
+            Err(error) => {
+                last_error = format!("Сервис проверки IP недоступен: {}", error.without_url());
+                continue;
+            }
+        };
+
+        let body = match response.text().await {
+            Ok(body) => body,
+            Err(error) => {
+                last_error = format!("Не удалось прочитать ответ сервиса IP: {}", error.without_url());
+                continue;
+            }
+        };
+        let value = if json_response {
+            match serde_json::from_str::<serde_json::Value>(&body) {
+                Ok(value) => Some(value),
+                Err(_) => {
+                    last_error = "Сервис проверки IP вернул некорректный JSON".to_string();
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+        let ip = value
+            .as_ref()
+            .and_then(|v| v.get("ip"))
+            .and_then(|v| v.as_str())
+            .or_else(|| if json_response { None } else { Some(body.trim()) })
+            .filter(|ip| !ip.is_empty() && *ip != "null");
+        let Some(ip) = ip else {
+            last_error = "Сервис проверки IP не вернул адрес".to_string();
+            continue;
+        };
+
+        let country = value
+            .as_ref()
+            .and_then(|v| v.get("country").or_else(|| v.get("country_name")))
+            .and_then(|v| v.as_str())
             .unwrap_or("Unknown")
-            .to_string(),
-        country_code: v
-            .get("country_code")
-            .and_then(|s| s.as_str())
+            .to_string();
+        let country_code = value
+            .as_ref()
+            .and_then(|v| v.get("country_code"))
+            .and_then(|v| v.as_str())
             .unwrap_or("")
-            .to_string(),
-    })
+            .to_string();
+        return Ok(IpCheckResult {
+            ip: ip.to_string(),
+            country,
+            country_code,
+        });
+    }
+
+    Err(last_error)
 }

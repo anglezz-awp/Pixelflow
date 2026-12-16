@@ -93,8 +93,9 @@ class NetworkManager(private val repository: AppRepository) {
 
         for (ua in candidates) {
             try {
+                val subscriptionHost = runCatching { URI(url).host }.getOrNull() ?: "unknown host"
                 LogBuffer.info(
-                    "[Sub] Запрос $url | UA=$ua | X-HWID=$hwid | OS=${spoof.deviceOs} ${spoof.verOs} | Model=${spoof.deviceModel}"
+                    "[Sub] Запрос подписки с $subscriptionHost | UA=$ua | OS=${spoof.deviceOs} ${spoof.verOs} | Model=${spoof.deviceModel}"
                 )
                 val req = Request.Builder()
                     .url(url)
@@ -146,8 +147,9 @@ class NetworkManager(private val repository: AppRepository) {
                     return@withContext group to parsedNodes
                 }
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 lastError = t
-                LogBuffer.warn("[Sub] Попытка с UA=$ua не удалась: ${t.message}")
+                LogBuffer.warn("[Sub] Попытка с UA=$ua не удалась (${t::class.simpleName})")
             }
         }
 

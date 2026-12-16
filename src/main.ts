@@ -19,7 +19,12 @@ import { renderTitleBar } from "./components/TitleBar";
 import { appStore } from "./store/appStore";
 import "./styles.css";
 import { applyM3Theme } from "./theme/m3Theme";
-import { renderHomeView, setHomeSystemMetrics, updateHomeTrafficDom } from "./views/HomeView";
+import {
+  observeHomeCoreStatus,
+  renderHomeView,
+  setHomeSystemMetrics,
+  updateHomeTrafficDom,
+} from "./views/HomeView";
 import { appendLogLineDom, renderLogsView } from "./views/LogsView";
 import { renderRoutingView } from "./views/RoutingView";
 import { importTextOrUrl, renderServersView } from "./views/ServersView";
@@ -116,6 +121,7 @@ async function bootstrap(): Promise<void> {
   await subscribeCoreEvents({
     onStatus: (status) => {
       appStore.state.status = status;
+      observeHomeCoreStatus(status);
       appStore.notify();
     },
     onTraffic: (stats) => {

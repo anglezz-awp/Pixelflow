@@ -1,5 +1,5 @@
 import { api } from "../api/commands";
-import type { CoreState, IpCheckResult, SystemMetrics } from "../api/types";
+import type { CoreState, CoreStatus, IpCheckResult, SystemMetrics } from "../api/types";
 import { extractCountryCode, renderCountryFlag, stripFlagEmoji } from "../components/CountryFlag";
 import { renderModeSelector } from "../components/ModeSelector";
 import { showSnackBar } from "../components/SnackBar";
@@ -17,6 +17,55 @@ let lastSysMetrics: SystemMetrics = {
 let metricsScope: "system" | "app" = "system";
 let lastIpInfo: IpCheckResult | null = null;
 let ipChecking = false;
+let ipCheckGeneration = 0;
+let lastIpServerId: string | null = null;
+
+async function runIpCheck(expectedServerId: string | null): Promise<void> {
+  const generation = ++ipCheckGeneration;
+  ipChecking = true;
+  appStore.notify();
+  try {
+    const result = await api.checkExternalIp();
+    const status = appStore.state.status;
+    if (
+      generation === ipCheckGeneration &&
+      (!expectedServerId ||
+        (status.state === "connected" && status.activeServerId === expectedServerId))
+    ) {
+      lastIpInfo = result;
+    }
+  } catch (e) {
+    if (generation === ipCheckGeneration) {
+      showSnackBar(`Не удалось проверить IP: ${String(e)}`);
+    }
+  } finally {
+    if (generation === ipCheckGeneration) {
+      ipChecking = false;
+      appStore.notify();
+    }
+  }
+}
+
+export function observeHomeCoreStatus(status: CoreStatus): void {
+  if (status.state === "connecting") {
+    ipCheckGeneration++;
+    ipChecking = false;
+    lastIpInfo = null;
+    return;
+  }
+  if (status.state !== "connected") {
+    ipCheckGeneration++;
+    ipChecking = false;
+    lastIpInfo = null;
+    lastIpServerId = null;
+    return;
+  }
+  if (!status.activeServerId || status.activeServerId === lastIpServerId) return;
+
+  lastIpServerId = status.activeServerId;
+  lastIpInfo = null;
+  void runIpCheck(status.activeServerId);
+}
 
 function updateMetricsDisplay(): void {
   const cpuEl = document.getElementById("sys-cpu-val");
@@ -291,16 +340,8 @@ export function renderHomeView(container: HTMLElement): void {
   });
 
   container.querySelector("#btn-check-ip")?.addEventListener("click", async () => {
-    ipChecking = true;
-    appStore.notify();
-    try {
-      lastIpInfo = await api.checkExternalIp();
-    } catch (e) {
-      showSnackBar(String(e));
-    } finally {
-      ipChecking = false;
-      appStore.notify();
-    }
+    const status = appStore.state.status;
+    await runIpCheck(status.state === "connected" ? status.activeServerId : null);
   });
 
   container.querySelector("#btn-uac-relaunch")?.addEventListener("click", async () => {

@@ -4,7 +4,7 @@ use crate::models::{
 };
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 use url::Url;
 
@@ -195,10 +195,6 @@ pub fn is_placeholder_node(node: &ServerNode) -> bool {
     addr == "0.0.0.0" || addr == "127.0.0.1" || node.port <= 1
 }
 
-fn preview_chars(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
-}
-
 /// Auto-detects format (Clash YAML, Xray JSON, plain URI list, or Base64-encoded) and parses nodes.
 pub fn parse_import_text(raw: &str) -> Result<Vec<ServerNode>, ParserError> {
     let trimmed = raw.trim();
@@ -215,9 +211,13 @@ pub fn parse_import_text(raw: &str) -> Result<Vec<ServerNode>, ParserError> {
 
     if !direct_uri_lines.is_empty() {
         let mut nodes = Vec::new();
+        let mut seen = HashSet::new();
         let mut skipped_placeholders = 0usize;
         let mut last_err = None;
         for line in direct_uri_lines {
+            if !seen.insert(line.to_string()) {
+                continue;
+            }
             match parse_single_uri(line) {
                 Ok(node) if !is_placeholder_node(&node) => nodes.push(node),
                 Ok(_) => skipped_placeholders += 1,
@@ -237,7 +237,18 @@ pub fn parse_import_text(raw: &str) -> Result<Vec<ServerNode>, ParserError> {
 
     // 2. Check if Xray JSON array / single profile
     if trimmed.starts_with('[') || trimmed.starts_with('{') {
-        return parse_xray_json_profiles(trimmed);
+        if let Ok(nodes) = parse_xray_json_profiles(trimmed) {
+            return Ok(nodes);
+        }
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            let nodes = parse_wrapped_subscription_json(&value);
+            if !nodes.is_empty() {
+                return Ok(nodes);
+            }
+        }
+        return Err(ParserError::NoNodesFound(
+            "JSON response contains no supported server profiles or subscription data".into(),
+        ));
     }
 
     // 3. Check if Clash / Mihomo YAML
@@ -249,15 +260,27 @@ pub fn parse_import_text(raw: &str) -> Result<Vec<ServerNode>, ParserError> {
     if let Ok(decoded) = decode_base64_str(trimmed) {
         let dec_trimmed = decoded.trim();
         if dec_trimmed.starts_with('[') || dec_trimmed.starts_with('{') {
-            return parse_xray_json_profiles(dec_trimmed);
+            if let Ok(nodes) = parse_xray_json_profiles(dec_trimmed) {
+                return Ok(nodes);
+            }
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(dec_trimmed) {
+                let nodes = parse_wrapped_subscription_json(&value);
+                if !nodes.is_empty() {
+                    return Ok(nodes);
+                }
+            }
         }
         if looks_like_clash_yaml(dec_trimmed) {
             return parse_clash_yaml(dec_trimmed);
         }
         let mut nodes = Vec::new();
+        let mut seen = HashSet::new();
         let mut skipped_placeholders = 0usize;
         for line in dec_trimmed.lines().map(str::trim).filter(|l| !l.is_empty()) {
             if has_known_scheme(line) {
+                if !seen.insert(line.to_string()) {
+                    continue;
+                }
                 if let Ok(node) = parse_single_uri(line) {
                     if !is_placeholder_node(&node) {
                         nodes.push(node);
@@ -271,17 +294,55 @@ pub fn parse_import_text(raw: &str) -> Result<Vec<ServerNode>, ParserError> {
             return Ok(nodes);
         }
         return Err(ParserError::NoNodesFound(format!(
-            "Base64 decoded ({} chars, {} placeholders skipped), preview: {}",
-            dec_trimmed.len(),
-            skipped_placeholders,
-            preview_chars(dec_trimmed, 160)
+            "Base64 decoded to {} characters; no valid server nodes found ({skipped_placeholders} placeholders skipped)",
+            dec_trimmed.len()
         )));
     }
 
-    Err(ParserError::NoNodesFound(format!(
-        "Unrecognized format (not URI/JSON/ClashYAML/Base64), preview: {}",
-        preview_chars(trimmed, 160)
-    )))
+    Err(ParserError::NoNodesFound(
+        "Unrecognized subscription format; response content was omitted".into(),
+    ))
+}
+
+fn parse_wrapped_subscription_json(value: &serde_json::Value) -> Vec<ServerNode> {
+    match value {
+        serde_json::Value::String(text) => parse_import_text(text).unwrap_or_default(),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .flat_map(parse_wrapped_subscription_json)
+            .collect(),
+        serde_json::Value::Object(object) => {
+            if let Ok(text) = serde_json::to_string(value) {
+                if let Ok(nodes) = parse_clash_yaml(&text) {
+                    return nodes;
+                }
+            }
+            let nodes = parse_xray_profile_nodes(value);
+            if !nodes.is_empty() {
+                return nodes;
+            }
+            [
+                "data",
+                "content",
+                "subscription",
+                "config",
+                "message",
+                "text",
+                "result",
+                "response",
+                "payload",
+                "items",
+                "configs",
+                "servers",
+                "proxies",
+            ]
+            .iter()
+            .filter_map(|key| object.get(*key))
+            .flat_map(parse_wrapped_subscription_json)
+            .collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn looks_like_clash_yaml(text: &str) -> bool {
@@ -859,7 +920,7 @@ pub fn parse_xray_json_profiles(raw: &str) -> Result<Vec<ServerNode>, ParserErro
     let mut nodes = Vec::new();
     let mut skipped_placeholders = 0usize;
     for profile in &profiles {
-        if let Some(node) = parse_single_xray_profile(profile) {
+        for node in parse_xray_profile_nodes(profile) {
             if !is_placeholder_node(&node) {
                 nodes.push(node);
             } else {
@@ -877,6 +938,40 @@ pub fn parse_xray_json_profiles(raw: &str) -> Result<Vec<ServerNode>, ParserErro
     } else {
         Ok(nodes)
     }
+}
+
+fn parse_xray_profile_nodes(profile: &serde_json::Value) -> Vec<ServerNode> {
+    let Some(outbounds) = profile.get("outbounds").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let proxy_outbounds: Vec<&serde_json::Value> = outbounds
+        .iter()
+        .filter(|ob| {
+            matches!(
+                jstr(ob, "protocol").as_deref(),
+                Some("vless") | Some("vmess") | Some("trojan") | Some("shadowsocks") | Some("wireguard")
+            )
+        })
+        .collect();
+    let has_balancers = profile
+        .pointer("/routing/balancers")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|balancers| !balancers.is_empty());
+
+    if proxy_outbounds.len() <= 1 || has_balancers {
+        return parse_single_xray_profile(profile).into_iter().collect();
+    }
+
+    proxy_outbounds
+        .into_iter()
+        .filter_map(|outbound| {
+            let mut single_profile = profile.clone();
+            let object = single_profile.as_object_mut()?;
+            object.insert("outbounds".into(), serde_json::Value::Array(vec![outbound.clone()]));
+            object.remove("remarks");
+            parse_single_xray_profile(&single_profile)
+        })
+        .collect()
 }
 
 fn jstr(val: &serde_json::Value, key: &str) -> Option<String> {
@@ -1219,6 +1314,59 @@ mod tests {
 
         let title = parse_profile_title(&format!("base64:{}", STANDARD.encode("Моя Подписка")));
         assert_eq!(title.as_deref(), Some("Моя Подписка"));
+    }
+
+    #[test]
+    fn test_wrapped_clash_subscription_and_named_xray_outbounds() {
+        let clash_yaml = r#"
+mixed-port: 7890
+socks-port: 7891
+proxies:
+  - name: Frankfurt
+    type: vless
+    server: one.example
+    port: 443
+    uuid: uuid-1
+  - name: Tallinn
+    type: vless
+    server: two.example
+    port: 443
+    uuid: uuid-2
+  - name: Tokyo
+    type: vless
+    server: three.example
+    port: 443
+    uuid: uuid-3
+"#;
+        let wrapped = serde_json::json!({"message": clash_yaml}).to_string();
+        let nodes = parse_import_text(&wrapped).expect("wrapped Clash subscription");
+        assert_eq!(nodes.len(), 3);
+        assert_eq!(nodes[0].name, "Frankfurt");
+        assert_eq!(nodes[2].name, "Tokyo");
+
+        let xray = serde_json::json!({
+            "outbounds": [
+                {"tag":"Germany node","protocol":"vless","settings":{"vnext":[{"address":"de.example","port":443,"users":[{"id":"uuid-de"}]}]}},
+                {"tag":"Estonia node","protocol":"vless","settings":{"vnext":[{"address":"ee.example","port":443,"users":[{"id":"uuid-ee"}]}]}}
+            ]
+        })
+        .to_string();
+        let nodes = parse_import_text(&xray).expect("separate named Xray outbounds");
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0].name, "Germany node");
+        assert_eq!(nodes[1].name, "Estonia node");
+        assert!(nodes.iter().all(|node| node.raw_outbounds.as_ref().is_some_and(|o| o.len() == 1)));
+    }
+
+    #[test]
+    fn test_subscription_duplicates_are_skipped_and_errors_redact_input() {
+        let uri = "vless://550e8400-e29b-41d4-a716-446655440000@1.2.3.4:443#Node";
+        let nodes = parse_import_text(&format!("{uri}\n{uri}")).expect("duplicate URIs");
+        assert_eq!(nodes.len(), 1);
+
+        let secret_config = "account-secret-device-limit-token";
+        let error = parse_import_text(secret_config).unwrap_err().to_string();
+        assert!(!error.contains(secret_config));
     }
 
     #[test]
