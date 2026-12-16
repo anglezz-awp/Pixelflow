@@ -434,6 +434,11 @@ md-switch {
   background-color: var(--md-sys-color-inverse-surface);
   color: var(--md-sys-color-inverse-on-surface);
   padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  max-width: min(560px, calc(100vw - 48px));
   border-radius: 12px;
   font-size: 14px;
   z-index: 9999;
@@ -441,6 +446,22 @@ md-switch {
   pointer-events: none;
   transition: opacity 220ms var(--md-sys-motion-emphasized),
     transform 220ms var(--md-sys-motion-emphasized-decelerate);
+}
+
+.m3-snackbar-action {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--md-sys-color-inverse-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.m3-snackbar-action:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
 .m3-snackbar.visible {

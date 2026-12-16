@@ -1,6 +1,6 @@
 [package]
 name = "pixelvpn"
-version = "0.2.2"
+version = "0.2.3"
 description = "PixelVPN — Desktop VPN Client for Windows 10/11 (sing-box + Material Design 3)"
 authors = ["PixelVPN Team"]
 edition = "2021"
@@ -40,6 +40,7 @@ anyhow = "1"
 rqrr = "0.9"
 image = "0.25"
 screenshots = "0.8"
+tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

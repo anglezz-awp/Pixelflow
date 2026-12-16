@@ -11,10 +11,13 @@ import "@material/web/textfield/outlined-text-field.js";
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-shell";
+import { check } from "@tauri-apps/plugin-updater";
 import { api } from "./api/commands";
 import { subscribeCoreEvents } from "./api/events";
 import { renderNavRail } from "./components/NavRail";
-import { showSnackBar } from "./components/SnackBar";
+import { showSnackBar, showSnackBarAction } from "./components/SnackBar";
 import { renderTitleBar } from "./components/TitleBar";
 import { appStore } from "./store/appStore";
 import "./styles.css";
@@ -50,6 +53,13 @@ async function bootstrap(): Promise<void> {
 
   let renderedElevated: boolean | null = null;
   let renderedTab: string | null = null;
+  let isPortableMode = false;
+  let pendingUpdatePrompt: (() => void) | null = null;
+
+  window.addEventListener("focus", () => {
+    pendingUpdatePrompt?.();
+    pendingUpdatePrompt = null;
+  });
 
   const renderAll = (): void => {
     if (renderedElevated !== appStore.state.status.isElevated) {
@@ -87,6 +97,7 @@ async function bootstrap(): Promise<void> {
   // Load initial state from Rust backend
   try {
     const [snap, assets] = await Promise.all([api.getAppState(), api.checkCoreAssets()]);
+    isPortableMode = await api.isPortableMode().catch(() => false);
     appStore.state.config = snap.config;
     appStore.state.servers = snap.servers;
     appStore.state.subscriptions = snap.subscriptions;
@@ -234,6 +245,63 @@ async function bootstrap(): Promise<void> {
       showSnackBar(`Автоподключение: ${String(e)}`);
     }
   }
+
+  window.setTimeout(() => {
+    void (async () => {
+      try {
+        const update = await check({ timeout: 12000 });
+        if (!update) return;
+
+        const prompt = (): void => {
+          const version = update.version.replace(/^v/, "");
+          showSnackBarAction(
+            `Доступно обновление Pixelflow ${version}`,
+            isPortableMode ? "Скачать ZIP" : "Обновить",
+            () => {
+              if (isPortableMode) {
+                const url = `https://github.com/anglezz-awp/Pixelflow/releases/download/v${version}/Pixelflow_${version}_x64-portable.zip`;
+                void open(url).then(
+                  () => showSnackBar("ZIP загружается. Замените файлы приложения после закрытия."),
+                  () => showSnackBar("Не удалось открыть загрузку. Попробуйте позже."),
+                );
+                return;
+              }
+
+              void (async () => {
+                if (appStore.state.status.state === "connected") {
+                  const accepted = await ask(
+                    "Для установки приложение закроется, а VPN-туннель отключится. После установки подключитесь заново. Продолжить?",
+                    {
+                      title: "Перед обновлением",
+                      kind: "warning",
+                      okLabel: "Продолжить",
+                      cancelLabel: "Позже",
+                    },
+                  );
+                  if (!accepted) return;
+                }
+
+                showSnackBar("Скачиваем и устанавливаем обновление…", 60000);
+                try {
+                  await update.downloadAndInstall();
+                } catch {
+                  showSnackBar("Не удалось установить обновление. Попробуйте позже.", 6000);
+                }
+              })();
+            },
+          );
+        };
+
+        if (await getCurrentWindow().isVisible()) {
+          prompt();
+        } else {
+          pendingUpdatePrompt = prompt;
+        }
+      } catch {
+        // Update checks are best-effort; do not interrupt startup when offline.
+      }
+    })();
+  }, 2500);
 }
 
 void bootstrap();

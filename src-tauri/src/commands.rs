@@ -39,6 +39,14 @@ pub struct AppState {
     pub core: Mutex<CoreManager>,
 }
 
+#[tauri::command]
+pub fn is_portable_mode() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(|dir| dir.join("portable.mode")))
+        .is_some_and(|marker| marker.is_file())
+}
+
 impl AppState {
     pub fn new(app_data_dir: PathBuf, resource_dir: Option<PathBuf>) -> Self {
         let _ = std::fs::create_dir_all(&app_data_dir);
@@ -100,7 +108,9 @@ pub async fn save_config(
 }
 
 #[tauri::command]
-pub async fn check_core_assets(state: State<'_, Arc<AppState>>) -> Result<CoreAssetsStatus, String> {
+pub async fn check_core_assets(
+    state: State<'_, Arc<AppState>>,
+) -> Result<CoreAssetsStatus, String> {
     let mut core = state.core.lock().await;
     Ok(core.check_assets())
 }
@@ -337,7 +347,10 @@ async fn fetch_subscription_once(
     sub_log(
         app,
         "INFO",
-        format!("[Sub] Parsed {} valid server nodes (UA={user_agent})", nodes.len()),
+        format!(
+            "[Sub] Parsed {} valid server nodes (UA={user_agent})",
+            nodes.len()
+        ),
     );
 
     let name = fallback_name
@@ -530,9 +543,10 @@ pub async fn delete_server(
 
 fn decode_qr_from_luma(img: &image::GrayImage) -> Vec<String> {
     let (w, h) = img.dimensions();
-    let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(w as usize, h as usize, |x, y| {
-        img.get_pixel(x as u32, y as u32).0[0]
-    });
+    let mut prepared =
+        rqrr::PreparedImage::prepare_from_greyscale(w as usize, h as usize, |x, y| {
+            img.get_pixel(x as u32, y as u32).0[0]
+        });
     let grids = prepared.detect_grids();
     let mut texts = Vec::new();
     for grid in grids {
@@ -550,7 +564,8 @@ pub async fn import_qr_from_file(
     state: State<'_, Arc<AppState>>,
     file_path: String,
 ) -> Result<ImportResult, String> {
-    let dyn_img = image::open(&file_path).map_err(|e| format!("Ошибка открытия изображения: {e}"))?;
+    let dyn_img =
+        image::open(&file_path).map_err(|e| format!("Ошибка открытия изображения: {e}"))?;
     let luma = dyn_img.to_luma8();
     let contents = decode_qr_from_luma(&luma);
     if contents.is_empty() {
@@ -676,7 +691,10 @@ pub async fn is_elevated() -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub async fn relaunch_as_admin(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+pub async fn relaunch_as_admin(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), String> {
     {
         let mut core = state.core.lock().await;
         core.force_cleanup_sync();
@@ -702,8 +720,8 @@ pub async fn export_singbox_config(state: State<'_, Arc<AppState>>) -> Result<St
         .find(|s| s.id == target_id)
         .ok_or_else(|| "Активный сервер не найден".to_string())?;
 
-    let val = generate_xray_config(&store.config, node, &core.assets_dir)
-        .map_err(|e| e.to_string())?;
+    let val =
+        generate_xray_config(&store.config, node, &core.assets_dir).map_err(|e| e.to_string())?;
     serde_json::to_string_pretty(&val).map_err(|e| e.to_string())
 }
 
@@ -722,7 +740,10 @@ pub async fn check_external_ip(state: State<'_, Arc<AppState>>) -> Result<IpChec
     let (is_connected, http_port) = {
         let store = state.store.lock().await;
         let core = state.core.lock().await;
-        (core.status.state == CoreState::Connected, store.config.http_port)
+        (
+            core.status.state == CoreState::Connected,
+            store.config.http_port,
+        )
     };
 
     let mut builder = reqwest::Client::builder()
@@ -774,7 +795,10 @@ pub async fn check_external_ip(state: State<'_, Arc<AppState>>) -> Result<IpChec
         let body = match response.text().await {
             Ok(body) => body,
             Err(error) => {
-                last_error = format!("Не удалось прочитать ответ сервиса IP: {}", error.without_url());
+                last_error = format!(
+                    "Не удалось прочитать ответ сервиса IP: {}",
+                    error.without_url()
+                );
                 continue;
             }
         };
@@ -793,7 +817,13 @@ pub async fn check_external_ip(state: State<'_, Arc<AppState>>) -> Result<IpChec
             .as_ref()
             .and_then(|v| v.get("ip"))
             .and_then(|v| v.as_str())
-            .or_else(|| if json_response { None } else { Some(body.trim()) })
+            .or_else(|| {
+                if json_response {
+                    None
+                } else {
+                    Some(body.trim())
+                }
+            })
             .filter(|ip| !ip.is_empty() && *ip != "null");
         let Some(ip) = ip else {
             last_error = "Сервис проверки IP не вернул адрес".to_string();

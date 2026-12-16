@@ -12,6 +12,7 @@ import type {
 } from "./types";
 
 export const api = {
+  isPortableMode: () => invoke<boolean>("is_portable_mode"),
   getAppState: () => invoke<AppSnapshot>("get_app_state"),
   saveConfig: (config: AppConfig) => invoke<AppConfig>("save_config", { config }),
   checkCoreAssets: () => invoke<CoreAssetsStatus>("check_core_assets"),
