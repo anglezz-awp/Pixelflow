@@ -2,12 +2,12 @@
 
 # Pixelflow
 
-Pixelflow is a VPN client for Windows and Android built around **Xray-core**. The repository contains two separate clients that share the same protocol, routing, and subscription concepts:
+Pixelflow is a VPN client for Windows and Android built around **Xray-core**. The repository contains two clients that share the same protocol, routing, and subscription concepts:
 
-- **Windows:** desktop application built with **Tauri v2, Rust, TypeScript/Vite, and Material Web**, with Xray-core, `tun2socks`, and Wintun bundled as Windows x64 sidecars/resources.
-- **Android:** native application built with **Kotlin, Jetpack Compose Material 3, and the bundled `libv2ray.aar` (Xray-core)**, using `hevtunnel` for TUN traffic handling.
+- **Windows:** desktop client built with **Tauri v2, Rust, TypeScript/Vite, and Material Web**, bundling Xray-core, `tun2socks`, and Wintun as x64 sidecars/resources.
+- **Android:** native app built with **Kotlin, Jetpack Compose Material 3, and `libv2ray.aar` (Xray-core)**, using `hevtunnel` for TUN traffic handling.
 
-> The application UI is currently in Russian.
+> Note: The application UI is currently localized in Russian.
 
 ## Screenshots
 
@@ -19,98 +19,94 @@ Pixelflow is a VPN client for Windows and Android built around **Xray-core**. Th
 
 ![Pixelflow on Android](docs/screenshots/android.png)
 
-## Windows client
+## Windows Client
 
-The Windows application is a desktop client for Windows 10/11 (x64) with a Material Design 3 interface.
+Desktop client for Windows 10/11 (x64) with a Material Design 3 interface.
 
 ### Features
 
-- **Material 3 / Material You interface**
+- **Interface & Theme**
   - System, light, and dark theme modes.
   - Tonal Spot and Monochrome palette styles with HCT color generation.
-  - Optional synchronization with the Windows accent color from the registry or a custom seed color.
+  - Optional sync with the Windows accent color from the registry or a custom seed color.
   - Frameless window, navigation rail, SVG country flags, and live traffic chart.
-- **Connection modes**
-  - **System Proxy:** configures the Windows proxy with backup and restore of previous settings.
-  - **TUN mode:** Xray-core + `tun2socks` + `wintun.dll`, requires Administrator privileges (the app offers a UAC relaunch), bypasses the VPN server IP, and binds outbounds to the physical network adapter.
-  - System tray menu for connect/disconnect, switching connection mode, opening the window, and exiting. Closing the window hides it to the tray.
-  - Optional auto-connect on launch, start minimized, and launch with Windows.
-- **Routing and split tunneling**
+- **Connection Modes**
+  - **System Proxy:** configures Windows proxy settings with backup and restore of previous values.
+  - **TUN Mode:** Xray-core + `tun2socks` + `wintun.dll`, requires Administrator privileges (with a UAC relaunch prompt), bypasses the VPN server IP, and binds outbounds to the physical network adapter.
+  - System tray controls for connect/disconnect, connection mode switching, window visibility, and exit; closing the window minimizes to tray.
+  - Optional auto-connect on launch, start minimized, and start with Windows.
+- **Routing & Split Tunneling**
   - Presets: **Smart RU Direct** (Russian domains/IPs and `.ru`/`.рф`/`.su` direct, ads blocked), **Global Proxy**, and **Targeted Proxy**.
-  - Custom rules with `Proxy`, `Direct`, or `Block` actions. The routing engine supports domain, domain suffix, keyword, IP/CIDR, rule-set, process name, and process path matchers.
-  - Windows process-based split tunneling with a running-process picker: disabled, exclude selected processes from the VPN, or proxy only selected processes.
-  - Configurable SOCKS5/HTTP ports (defaults `2080`/`2081`), Allow LAN, IPv6, TUN MTU, DNS servers, and FakeIP.
-  - Preview and copy the generated Xray `config.json`.
-- **Import and subscriptions**
+  - Custom rules with `Proxy`, `Direct`, or `Block` actions supporting domain, domain suffix, keyword, IP/CIDR, rule-set, process name, and process path matchers.
+  - Process-based split tunneling with a running-process picker: disabled, exclude selected processes, or proxy only selected processes.
+  - Configurable SOCKS5/HTTP ports (default `2080`/`2081`), Allow LAN, IPv6, TUN MTU, DNS servers, and FakeIP.
+  - Preview and copy generated Xray `config.json`.
+- **Import & Subscriptions**
   - Import from URI list/text, Base64 subscriptions, Clash YAML, or Xray JSON.
-  - Quick import from the clipboard (`Ctrl+V`), QR codes from an image file, or QR codes captured from the screen.
-  - Subscription URLs with update/delete actions, traffic usage and expiration display, and configurable background auto-update (6, 12, or 24 hours, or off).
-  - Subscription requests send `X-HWID` (Windows `MachineGuid` or a custom value), `X-Device-OS`, `X-Ver-OS`, and `X-Device-Model` headers, with automatic User-Agent fallback across common client presets.
-- **Monitoring and reliability**
-  - TCP latency tests (3-second timeout) for one server, all servers, or a subscription; servers can be sorted by ping.
-  - Server filters by subscription/manual servers and per-server ping/delete actions.
-  - External IP check through the local HTTP proxy when connected.
-  - Live download/upload traffic chart and CPU/RAM monitor for the whole system or for Pixelflow plus the Xray core.
+  - Quick import from clipboard (`Ctrl+V`), QR image files, or screen capture.
+  - Subscription management with update/delete actions, traffic and expiration info, and background auto-update (off, 6, 12, or 24 hours).
+  - Subscription requests include `X-HWID` (Windows `MachineGuid` or custom value), `X-Device-OS`, `X-Ver-OS`, and `X-Device-Model` headers, plus automatic User-Agent fallback across client presets.
+- **Monitoring & Reliability**
+  - TCP latency tests (3s timeout) per server, per subscription, or across all servers, with sorting by latency.
+  - Server filters (all, manual, or by subscription) and per-server ping/delete actions.
+  - External IP check through the local HTTP proxy while connected.
+  - Live download/upload chart and system or Pixelflow + Xray CPU/RAM monitor.
   - Core log viewer with level filters, search, auto-scroll, and clear.
-  - Crash/shutdown cleanup: restores the Windows proxy, removes TUN routes, and uses an `active_session.lock` file to recover from an unclean exit.
+  - Crash/shutdown recovery: restores Windows proxy, cleans up TUN routes, and tracks unclean exits via `active_session.lock`.
 
-### Protocols and transports
+### Protocols & Transports
 
-- **Active config generation:** VLESS, VMess, Trojan, Shadowsocks, WireGuard; optionally with Mux.
-- **Transports:** TCP (`raw`), WebSocket (`ws`), gRPC, HTTPUpgrade, XHTTP, QUIC.
-- **Security/transport features:** TLS and REALITY (SNI, ALPN, fingerprint, insecure flag, REALITY public key/short ID).
-- **Raw Xray JSON profiles:** multi-outbound configurations, `balancer`, and `observatory` sections are preserved when generating the final config.
+- **Active Config Generation:** VLESS, VMess, Trojan, Shadowsocks, and WireGuard (with optional Mux).
+- **Transports:** TCP (`raw`), WebSocket (`ws`), gRPC, HTTPUpgrade, XHTTP, and QUIC.
+- **Security & Transport Options:** TLS and REALITY (SNI, ALPN, fingerprint, insecure flag, REALITY public key/short ID).
+- **Raw Xray JSON Profiles:** preserves multi-outbound setups, `balancer`, and `observatory` sections.
 
-> Hysteria2 and TUIC links are recognized by the parser, but the Windows config generator currently does not support them and returns an unsupported-protocol error. Use VLESS, VMess, Trojan, Shadowsocks, or WireGuard for active connections.
+## Android Client
 
-## Android client
-
-The Android application is a native VPN client for Android 8.0+ (API 26+), compiled with Kotlin, Jetpack Compose Material 3, MaterialKolor, and Xray-core via `libv2ray.aar`.
+Native client for Android 8.0+ (API 26+) built with Kotlin, Jetpack Compose Material 3, MaterialKolor, and Xray-core via `libv2ray.aar`.
 
 ### Features
 
-- **Connection and background operation**
-  - **VPN (TUN) mode:** `VpnService` + `hevtunnel` TProxy + Xray-core; whole-device traffic is routed through the VPN.
-  - **Local proxy mode:** exposes Xray SOCKS5/HTTP ports for use by other apps.
-  - Foreground service notification and a Quick Settings tile to connect/disconnect.
-  - Auto-connect on boot after reboot, if VPN permission has already been granted.
-  - Periodic subscription updates via WorkManager (off, 6, 12, or 24 hours).
-  - Battery-friendly telemetry: traffic and memory polling pauses when the app is in the background or the screen is off.
-- **Servers and subscriptions**
-  - Servers grouped in collapsible subscription sections, with filters for all, manual, or individual subscriptions.
-  - Subscription cards show traffic usage, expiration date, and update/delete actions.
+- **Connection & Background Work**
+  - **VPN (TUN) Mode:** `VpnService` + `hevtunnel` TProxy + Xray-core routing full device traffic.
+  - **Local Proxy Mode:** exposes Xray SOCKS5/HTTP ports for other applications.
+  - Foreground service notification and Quick Settings tile for quick connect/disconnect.
+  - Auto-connect after device reboot when VPN permission is already granted.
+  - Scheduled subscription updates via WorkManager (off, 6, 12, or 24 hours).
+  - Battery-aware telemetry: traffic and memory polling pauses when backgrounded or when the screen is off.
+- **Servers & Subscriptions**
+  - Collapsible subscription groups with filters for all servers, manual servers, or specific subscriptions.
+  - Subscription cards with traffic usage, expiration date, and update/delete actions.
   - Per-subscription device-spoofing override.
-  - Ping a single server or all servers, sort by latency, and choose the ping method: TCP, ICMP, HTTP HEAD, or HTTP GET (with TCP fallback when needed).
-  - Import from a subscription URL, clipboard, camera QR scan, or QR image from the gallery; parsers support direct URI lists, Base64, Xray JSON, and Clash YAML.
+  - Single or bulk ping, latency sorting, and selectable ping method: TCP, ICMP, HTTP HEAD, or HTTP GET (with TCP fallback when needed).
+  - Import via subscription URL, clipboard, camera QR scan, or gallery image (URI list, Base64, Xray JSON, Clash YAML).
   - Subscription requests support User-Agent presets/custom values, automatic User-Agent fallback, `X-HWID`, and device headers.
-- **Routing and split tunneling**
-  - Same three routing presets: Smart RU Direct, Global Proxy, and Targeted Proxy.
-  - Custom rules with `Proxy`/`Direct`/`Block` actions and domain, suffix, keyword, IP/CIDR, or rule-set matching.
-  - Split tunneling by installed Android packages: disabled, exclude selected apps, or include only selected apps.
+- **Routing & Split Tunneling**
+  - Presets: **Smart RU Direct**, **Global Proxy**, and **Targeted Proxy**.
+  - Custom rules with `Proxy`, `Direct`, or `Block` actions using domain, suffix, keyword, IP/CIDR, or rule-set matchers.
+  - Per-app split tunneling by installed package: disabled, exclude selected apps, or include only selected apps.
   - SOCKS5/HTTP ports, Allow LAN, IPv6, TUN MTU (1500/1400/1280), remote/direct DNS, and FakeIP.
-  - Preview and copy the generated Xray config.
-- **Interface and device spoofing**
-  - Four tabs: Home, Servers, Routing, Settings.
+  - Preview and copy generated Xray configuration.
+- **UI & Device Spoofing**
+  - Main sections: Home, Servers, Routing, and Settings.
   - Material You dynamic colors on Android 12+, Tonal Spot/Monochrome styles, custom seed colors, and system/light/dark modes.
-  - Home screen with connection status, active server, session timer, traffic chart, external IP check, and app/device memory metrics.
-  - Device spoofing presets: Windows 11 PC, iPhone (iOS), macOS, real Android device, or custom profile, with configurable User-Agent, `X-HWID` (Android ID, custom, or random), `X-Device-OS`, `X-Ver-OS`, and `X-Device-Model`.
+  - Home screen with connection status, active server, session timer, traffic chart, external IP check, and app/device memory stats.
+  - Device spoofing presets (Windows 11 PC, iPhone / iOS, macOS, real Android device, or custom profile) with configurable User-Agent, `X-HWID` (Android ID, custom, or random), `X-Device-OS`, `X-Ver-OS`, and `X-Device-Model`.
 
-### Protocols and transports
+### Protocols & Transports
 
-- **Active config generation:** VLESS, VMess, Trojan, Shadowsocks, WireGuard; optionally with Mux.
-- **Transports:** TCP (`raw`), WebSocket (`ws`), gRPC, HTTPUpgrade, XHTTP, QUIC.
-- **Security/transport features:** TLS and REALITY (SNI, ALPN, fingerprint, insecure flag, REALITY public key/short ID).
-- **Raw Xray JSON profiles:** multi-outbound configurations, `balancer`, and `observatory` sections are preserved.
+- **Active Config Generation:** VLESS, VMess, Trojan, Shadowsocks, and WireGuard (with optional Mux).
+- **Transports:** TCP (`raw`), WebSocket (`ws`), gRPC, HTTPUpgrade, XHTTP, and QUIC.
+- **Security & Transport Options:** TLS and REALITY (SNI, ALPN, fingerprint, insecure flag, REALITY public key/short ID).
+- **Raw Xray JSON Profiles:** preserves multi-outbound setups, `balancer`, and `observatory` sections.
 
-> Hysteria2 and TUIC links are recognized by the parser, but the Android config generator does not support them yet and reports an error. Use VLESS, VMess, Trojan, Shadowsocks, or WireGuard for active connections.
-
-## Repository layout
+## Repository Structure
 
 - `src/`, `src-tauri/` — Windows desktop client (TypeScript frontend and Rust/Tauri backend).
 - `android/` — Android client (Gradle project).
-- `docs/screenshots/` — expected location for `windows.png` and `android.png` used in both READMEs.
+- `docs/screenshots/` — repository screenshots (`windows.png` and `android.png`).
 
-## Building from source
+## Building from Source
 
 ### Windows (x64)
 
@@ -119,12 +115,12 @@ The Android application is a native VPN client for Android 8.0+ (API 26+), compi
 - Windows 10/11 x64
 - Node.js 20+ and npm
 - Rust stable MSVC toolchain (`stable-x86_64-pc-windows-msvc`)
-- Visual Studio Build Tools with the Desktop development with C++ workload and Windows SDK
-- Microsoft Edge WebView2 Runtime (usually already installed on Windows 10/11)
+- Visual Studio Build Tools with *Desktop development with C++* workload and Windows SDK
+- Microsoft Edge WebView2 Runtime
 
-The repository already contains the x64 sidecars `src-tauri/binaries/xray-x86_64-pc-windows-msvc.exe` and `tun2socks-x86_64-pc-windows-msvc.exe`, plus `wintun.dll`, `geoip.dat`, and `geosite.dat` under `src-tauri/resources/`.
+Bundled x64 binaries and resources are already present in `src-tauri/binaries/` (`xray-x86_64-pc-windows-msvc.exe`, `tun2socks-x86_64-pc-windows-msvc.exe`) and `src-tauri/resources/` (`wintun.dll`, `geoip.dat`, `geosite.dat`).
 
-#### Build and run
+#### Build & Test
 
 ```powershell
 npm install
@@ -132,7 +128,7 @@ $env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-msvc"
 npm run tauri build
 ```
 
-The NSIS installer is written under `src-tauri/target/release/bundle/nsis/`.
+The NSIS installer is output under `src-tauri/target/release/bundle/nsis/`.
 
 Development mode:
 
@@ -152,42 +148,42 @@ cargo +stable-x86_64-pc-windows-msvc test --manifest-path src-tauri/Cargo.toml -
 #### Requirements
 
 - JDK 17
-- Android SDK Platform 37 (`compileSdk`/`targetSdk` 37)
-- Android SDK configured through `ANDROID_HOME` or `android/local.properties` (`sdk.dir=...`)
+- Android SDK Platform 37 (`compileSdk` / `targetSdk` 37)
+- Android SDK configured via `ANDROID_HOME` or `android/local.properties` (`sdk.dir=...`)
 - Minimum supported Android version: 8.0 (API 26)
 
-The Xray library `android/app/libs/libv2ray.aar` is already included in the repository. The Gradle wrapper downloads the required Gradle version automatically.
+`android/app/libs/libv2ray.aar` is included in the repository, and the Gradle wrapper downloads Gradle automatically.
 
 #### Build
 
-From the `android/` directory on Windows:
+From `android/` on Windows:
 
 ```powershell
 cd android
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:JAVA_HOME = "<path-to-jdk-17>"
+$env:ANDROID_HOME = "<path-to-android-sdk>"
 .\gradlew.bat assembleDebug
 ```
 
-For a release build:
+Release build:
 
 ```powershell
 .\gradlew.bat assembleRelease
 ```
 
-Outputs:
+Artifacts:
 
 - Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 - Release APK: `android/app/build/outputs/apk/release/app-release.apk`
 
-> Release signing note: `android/app/build.gradle.kts` currently signs release builds with the debug signing configuration. Configure a production keystore and release `signingConfig` before distributing the release APK.
+> Note: `android/app/build.gradle.kts` currently signs release builds with the debug signing config. Configure a release keystore and `signingConfig` before distributing release builds.
 
-## Notes and limitations
+## Notes & Limitations
 
-- Hysteria2 and TUIC are parsed from links but cannot be used for connections because the built-in Xray config generators do not implement them.
-- Windows TUN mode requires Administrator privileges; System Proxy mode does not require a UAC elevation.
-- The Windows build targets x64 because the bundled Xray and `tun2socks` sidecars are `x86_64-pc-windows-msvc` binaries.
+- Hysteria2 and TUIC links are recognized by the parser, but active connection config generation for them is not yet implemented on Windows or Android.
+- Windows TUN mode requires Administrator privileges; System Proxy mode runs without UAC elevation.
+- Windows builds target x64 to match the bundled Xray and `tun2socks` sidecars.
 
 ## License
 
-Pixelflow is released under the MIT License. See [LICENSE](LICENSE) for details.
+Pixelflow is licensed under the MIT License. See [LICENSE](LICENSE) for details.
