@@ -19,8 +19,6 @@ Pixelflow is a VPN client for Windows and Android built around **Xray-core**. Th
 
 ![Pixelflow on Android](docs/screenshots/android.png)
 
-> Screenshot files are not included in the repository yet. Place the Windows screenshot at `docs/screenshots/windows.png` and the Android screenshot at `docs/screenshots/android.png`; the images above will then render in both README files.
-
 ## Windows client
 
 The Windows application is a desktop client for Windows 10/11 (x64) with a Material Design 3 interface.
