@@ -26,8 +26,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
-    let app = builder
-        .setup(|app| {
+    let app = builder.setup(|app| {
             let app_data_dir = app
                 .path()
                 .app_local_data_dir()
@@ -57,9 +56,7 @@ pub fn run() {
 
             // Minimize-to-tray + HWND subclassing for WM_QUERYENDSESSION / WM_ENDSESSION + taskbar icon
             if let Some(win) = app.get_webview_window("main") {
-                if let Ok(icon) =
-                    tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))
-                {
+                if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png")) {
                     let _ = win.set_icon(icon);
                 }
                 #[cfg(windows)]
