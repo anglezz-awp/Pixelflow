@@ -19,6 +19,36 @@ let lastIpInfo: IpCheckResult | null = null;
 let ipChecking = false;
 let ipCheckGeneration = 0;
 let lastIpServerId: string | null = null;
+let homePingGeneration = 0;
+let homePingServerId: string | null = null;
+
+async function runHomeNodePing(serverId: string): Promise<void> {
+  const generation = ++homePingGeneration;
+  homePingServerId = serverId;
+  appStore.notify();
+
+  try {
+    const latencyMs = await api.pingServer(serverId);
+    if (generation !== homePingGeneration || appStore.getActiveServer()?.id !== serverId) return;
+
+    appStore.state.servers = appStore.state.servers.map((server) =>
+      server.id === serverId ? { ...server, latencyMs } : server,
+    );
+    showSnackBar(`Пинг узла: ${latencyMs} мс`);
+  } catch {
+    if (generation !== homePingGeneration || appStore.getActiveServer()?.id !== serverId) return;
+
+    appStore.state.servers = appStore.state.servers.map((server) =>
+      server.id === serverId ? { ...server, latencyMs: null } : server,
+    );
+    showSnackBar("Узел не ответил на проверку пинга");
+  } finally {
+    if (generation === homePingGeneration) {
+      homePingServerId = null;
+      appStore.notify();
+    }
+  }
+}
 
 async function runIpCheck(expectedServerId: string | null): Promise<void> {
   const generation = ++ipCheckGeneration;
@@ -134,6 +164,7 @@ export function renderHomeView(container: HTMLElement): void {
   const { title, subtitle } = stateLabel(status.state);
   const isBusy = status.state === "connecting" || status.state === "disconnecting";
   const isConnected = status.state === "connected";
+  const isPingingActiveServer = activeServer != null && homePingServerId === activeServer.id;
   const serverCountry = activeServer ? extractCountryCode(activeServer.name) : null;
   const cleanServerName = activeServer ? stripFlagEmoji(activeServer.name) || activeServer.name : "";
 
@@ -276,7 +307,12 @@ export function renderHomeView(container: HTMLElement): void {
               </div>
               <div class="col" style="gap: 2px;">
                 <span class="type-label-medium muted">Пинг узла</span>
-                <span class="type-title-medium mono">${activeServer?.latencyMs != null ? `${activeServer.latencyMs} ms` : "—"}</span>
+                <div class="row" style="gap: 8px;">
+                  <span class="type-title-medium mono">${isPingingActiveServer ? "Проверка…" : activeServer?.latencyMs != null ? `${activeServer.latencyMs} ms` : "—"}</span>
+                  <md-filled-tonal-button id="btn-ping-node" ${!activeServer || isPingingActiveServer ? "disabled" : ""}>
+                    ${isPingingActiveServer ? "Пингую…" : "Пинг"}
+                  </md-filled-tonal-button>
+                </div>
               </div>
             </div>
 
@@ -342,6 +378,10 @@ export function renderHomeView(container: HTMLElement): void {
   container.querySelector("#btn-check-ip")?.addEventListener("click", async () => {
     const status = appStore.state.status;
     await runIpCheck(status.state === "connected" ? status.activeServerId : null);
+  });
+
+  container.querySelector("#btn-ping-node")?.addEventListener("click", () => {
+    if (activeServer) void runHomeNodePing(activeServer.id);
   });
 
   container.querySelector("#btn-uac-relaunch")?.addEventListener("click", async () => {
