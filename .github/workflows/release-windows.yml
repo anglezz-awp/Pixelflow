@@ -46,10 +46,8 @@ jobs:
           java-version: 17
 
       - uses: android-actions/setup-android@v4.0.4
-
-      - name: Install Android platform SDK
-        shell: pwsh
-        run: sdkmanager "platforms;android-37"
+        with:
+          packages: 'platforms;android-37'
 
       - name: Build Android APK
         shell: pwsh
