@@ -34,7 +34,7 @@
 
 ### Windows
 
-![Pixelflow для Windows](docs/screenshots/windows.png)
+![Pixelflow on Windows](docs/screenshots/windows-v0.2.5.png)
 
 ### Android
 
