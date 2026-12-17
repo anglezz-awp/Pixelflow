@@ -213,7 +213,7 @@ Artifacts:
 
 ## 💖 Support the Project
 
-If you love PixelGram and want to support its ongoing development, improvements, and new features, donations are warmly appreciated:
+If you love PixelFlow and want to support its ongoing development, improvements, and new features, donations are warmly appreciated:
 
 | Currency | Network | Address |
 | :--- | :--- | :--- |
