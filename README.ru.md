@@ -211,7 +211,7 @@ $env:ANDROID_HOME = "<путь-к-android-sdk>"
 ## 👥 Авторы и участники: 
 
 * **[anglezz](https://github.com/anglezz-awp)** — Создатель идеи и разработчик Windows версии.
-* **[pivozavr892-eng (Dima)](https://github.com/pivozavr892-eng)** — Создатель порта на Android и участник.
+* **[pivozavr892-eng](https://github.com/pivozavr892-eng)** — Создатель порта на Android и участник.
 
 ---
 
