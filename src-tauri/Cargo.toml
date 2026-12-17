@@ -1,6 +1,6 @@
 [package]
 name = "pixelflow"
-version = "0.2.6"
+version = "0.2.7"
 description = "Pixelflow — Desktop VPN Client for Windows 10/11 (Xray-core + Material Design 3)"
 authors = ["Pixelflow Team"]
 edition = "2021"

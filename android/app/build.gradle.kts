@@ -12,8 +12,8 @@ android {
     applicationId = "com.pixelflow.vpn"
     minSdk = 26
     targetSdk = 37
-    versionCode = 3
-    versionName = "0.2.6"
+    versionCode = 4
+    versionName = "0.2.7"
   }
 
   buildTypes {
