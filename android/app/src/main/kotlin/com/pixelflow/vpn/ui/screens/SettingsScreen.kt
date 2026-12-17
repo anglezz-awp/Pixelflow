@@ -33,11 +33,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,19 +106,27 @@ fun SettingsScreen(
     var verOsText by remember(spoof.verOs) { mutableStateOf(spoof.verOs) }
     var deviceModelText by remember(spoof.deviceModel) { mutableStateOf(spoof.deviceModel) }
     var hexInput by remember(cfg.theme.seedColorHex) { mutableStateOf(cfg.theme.seedColorHex) }
+    var selectedCategory by rememberSaveable { mutableStateOf(0) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Настройки", style = MaterialTheme.typography.headlineSmall)
+        Text("Настройте внешний вид, подписки и подключение", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PrimaryScrollableTabRow(selectedTabIndex = selectedCategory, edgePadding = 0.dp) {
+            listOf("Оформление", "Подписки", "Пинг", "Поведение", "Система").forEachIndexed { index, title ->
+                Tab(selected = selectedCategory == index, onClick = { selectedCategory = index }, text = { Text(title) })
+            }
+        }
 
         // Device Spoofing for Subscriptions
+        if (selectedCategory == 1) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -298,10 +309,12 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Ping / latency check method
+        if (selectedCategory == 2) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -344,10 +357,12 @@ fun SettingsScreen(
                 )
             }
         }
+        }
 
         // Material You Theme
+        if (selectedCategory == 0) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -355,7 +370,8 @@ fun SettingsScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Оформление Material You (HCT)", style = MaterialTheme.typography.titleMedium)
+                Text("Оформление", style = MaterialTheme.typography.titleLarge)
+                Text("Тема и источник акцентных цветов", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -445,10 +461,12 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Core & Geo-databases
+        if (selectedCategory == 4) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -456,7 +474,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Ядро Xray-core и гео-базы", style = MaterialTheme.typography.titleMedium)
+                Text("Компоненты приложения", style = MaterialTheme.typography.titleLarge)
                 Text(
                     text = "${assetsStatus.xrayVersion ?: "Xray-core"} • geoip: ${if (assetsStatus.geoIpInstalled) "OK" else "нет"} • geosite: ${if (assetsStatus.geoSiteInstalled) "OK" else "нет"}",
                     style = MaterialTheme.typography.bodySmall,
@@ -468,10 +486,12 @@ fun SettingsScreen(
                 }
             }
         }
+        }
 
         // Behavior & Battery Saving
+        if (selectedCategory == 3) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -484,7 +504,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(Icons.Rounded.BatterySaver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Энергосбережение и поведение", style = MaterialTheme.typography.titleMedium)
+                    Text("Запуск и энергосбережение", style = MaterialTheme.typography.titleLarge)
                 }
 
                 Text(
@@ -536,6 +556,7 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
         }
     }
 }

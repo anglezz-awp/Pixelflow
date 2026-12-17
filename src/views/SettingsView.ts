@@ -15,6 +15,14 @@ const SEED_PRESETS = [
   "#984061", // Rose
 ];
 
+const SETTINGS_CATEGORIES = [
+  ["appearance", "palette", "Внешний вид"],
+  ["subscription", "vpn_key", "Подписки"],
+  ["behavior", "tune", "Поведение"],
+  ["system", "settings_suggest", "Система"],
+] as const;
+let selectedSettingsCategory = "appearance";
+
 export function renderSettingsView(container: HTMLElement): void {
   const { config, assets } = appStore.state;
 
@@ -25,16 +33,23 @@ export function renderSettingsView(container: HTMLElement): void {
   ];
 
   const themeStyles: { id: ThemeStyle; label: string }[] = [
-    { id: "tonalSpot", label: "Tonal Spot (Цветной акцент)" },
-    { id: "monochrome", label: "Monochrome (Пиксельный монохром)" },
+    { id: "tonalSpot", label: "Цветная палитра" },
+    { id: "monochrome", label: "Монохромная" },
   ];
 
   container.innerHTML = `
     <div class="view-page">
-      <div class="type-headline-small">Настройки</div>
+      <div class="settings-heading">
+        <div><div class="type-headline-small">Настройки</div><div class="type-body-medium muted">Параметры приложения по категориям</div></div>
+      </div>
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Категории настроек">
+          ${SETTINGS_CATEGORIES.map(([id, icon, label]) => `<button class="settings-nav-button ${selectedSettingsCategory === id ? "selected" : ""}" data-settings-category="${id}" ${selectedSettingsCategory === id ? 'aria-current="page"' : ""}><span class="m3-icon">${icon}</span><span>${label}</span></button>`).join("")}
+        </nav>
+        <div class="settings-content">
 
       <!-- Material You Theme -->
-      <div class="m3-card col">
+      <section class="settings-section" data-settings-section="appearance"><div class="m3-card col">
         <div class="type-title-medium">Оформление Material You (HCT)</div>
 
         <div class="row" style="flex-wrap: wrap;">
@@ -81,10 +96,10 @@ export function renderSettingsView(container: HTMLElement): void {
         `
             : `<div class="type-body-small muted">В монохромном режиме используется строгая графитовая/бело-серая палитра без цветных акцентов.</div>`
         }
-      </div>
+      </div></section>
 
       <!-- Bundled Core & Geo-dat -->
-      <div class="m3-card col">
+      <section class="settings-section" data-settings-section="system"><div class="m3-card col">
         <div class="space-between">
           <div>
             <div class="type-title-medium">Ядро Xray-core и базы маршрутизации</div>
@@ -97,10 +112,10 @@ export function renderSettingsView(container: HTMLElement): void {
           </div>
           <md-filled-tonal-button id="btn-update-core">Обновить гео-базы (.dat)</md-filled-tonal-button>
         </div>
-      </div>
+      </div></section>
 
       <!-- Behavior & Autostart -->
-      <div class="m3-card col">
+      <section class="settings-section" data-settings-section="subscription"><div class="m3-card col">
         <div class="type-title-medium">Подписки и поведение</div>
 
         <div class="col" style="gap: 10px;">
@@ -154,6 +169,10 @@ export function renderSettingsView(container: HTMLElement): void {
           </div>
         </div>
 
+      </div></section>
+
+      <section class="settings-section" data-settings-section="behavior"><div class="m3-card col">
+        <div class="type-title-medium">Запуск и автоматизация</div>
         <div class="space-between">
           <div>
             <div class="type-body-medium">Запускать вместе с Windows</div>
@@ -177,9 +196,28 @@ export function renderSettingsView(container: HTMLElement): void {
           </div>
           <md-switch icons id="sw-autoconnect" ${config.autoConnectOnStart ? "selected" : ""}></md-switch>
         </div>
+      </div></section>
+        </div>
       </div>
     </div>
   `;
+
+  container.querySelectorAll<HTMLButtonElement>(".settings-nav-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      selectedSettingsCategory = button.dataset.settingsCategory ?? "appearance";
+      container.querySelectorAll<HTMLButtonElement>(".settings-nav-button").forEach((item) => {
+        item.classList.toggle("selected", item === button);
+        if (item === button) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+      });
+      container.querySelectorAll<HTMLElement>(".settings-section").forEach((section) => {
+        section.hidden = section.dataset.settingsSection !== selectedSettingsCategory;
+      });
+    });
+  });
+  container.querySelectorAll<HTMLElement>(".settings-section").forEach((section) => {
+    section.hidden = section.dataset.settingsSection !== selectedSettingsCategory;
+  });
 
   // Theme mode
   container.querySelectorAll<HTMLElement>(".theme-mode-chip").forEach((chip) => {

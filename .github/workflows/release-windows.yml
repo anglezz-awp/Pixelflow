@@ -32,13 +32,48 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Pixelflow ${{ github.ref_name }}
           releaseBody: |
-            Windows: исправлено переключение серверов из подписки. Выбор сохраняется после обновления, подключение выполняется к выбранному серверу.
-            Android: функций не меняли; APK включён в общий релиз, версия обновлена до 0.2.7.
+            Обновлён интерфейс Windows и Android: настройки распределены по категориям, добавлена типографика Google Sans Flex с разными начертаниями Material 3.
+            В релиз включены установщик, portable-версия и APK Android.
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           args: --bundles nsis
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android platform SDK
+        shell: pwsh
+        run: sdkmanager "platforms;android-37"
+
+      - name: Build Android APK
+        shell: pwsh
+        working-directory: android
+        run: .\gradlew.bat :app:assembleRelease
+
+      - name: Stage Android APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ github.ref_name }}'.TrimStart('v')
+          $releaseDir = Join-Path $env:RUNNER_TEMP 'release-assets'
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+          Copy-Item 'android/app/build/outputs/apk/release/app-release.apk' (Join-Path $releaseDir "Pixelflow_${version}_android.apk")
+
+      - name: Upload Android APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ${{ runner.temp }}/release-assets/Pixelflow_*_android.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package portable build
         shell: pwsh

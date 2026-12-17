@@ -3,8 +3,19 @@
   --md-sys-motion-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --md-sys-motion-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
 
-  --md-sys-typescale-body-font: "Google Sans", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
+  --md-sys-typescale-body-font: "Google Sans Flex", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
   --md-sys-typescale-mono-font: "JetBrains Mono", "Roboto Mono", monospace;
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
+  --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
+}
+
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("./assets/fonts/GoogleSansFlex.ttf") format("truetype");
+  font-style: oblique -10deg 0deg;
+  font-weight: 1 1000;
+  font-stretch: 25% 151%;
+  font-display: swap;
 }
 
 *,
@@ -31,29 +42,37 @@ body {
 .type-display-small {
   font-size: 36px;
   line-height: 44px;
-  font-weight: 400;
+  font-weight: 350;
   letter-spacing: 0;
+  font-stretch: 108%;
+  font-variation-settings: "opsz" 36, "ROND" 35, "slnt" -4;
 }
 
 .type-headline-medium {
   font-size: 28px;
   line-height: 36px;
-  font-weight: 400;
+  font-weight: 450;
   letter-spacing: 0;
+  font-stretch: 104%;
+  font-variation-settings: "opsz" 28, "ROND" 25, "slnt" -2;
 }
 
 .type-headline-small {
   font-size: 24px;
   line-height: 32px;
-  font-weight: 500;
+  font-weight: 550;
   letter-spacing: 0;
+  font-stretch: 102%;
+  font-variation-settings: "opsz" 24, "ROND" 20;
 }
 
 .type-title-large {
   font-size: 22px;
   line-height: 28px;
-  font-weight: 400;
+  font-weight: 500;
   letter-spacing: 0;
+  font-stretch: 100%;
+  font-variation-settings: "opsz" 22, "ROND" 16;
 }
 
 .type-title-medium {
@@ -61,6 +80,8 @@ body {
   line-height: 24px;
   font-weight: 500;
   letter-spacing: 0.15px;
+  font-stretch: 100%;
+  font-variation-settings: "opsz" 16, "ROND" 10;
 }
 
 .type-body-medium {
@@ -68,6 +89,8 @@ body {
   line-height: 20px;
   font-weight: 400;
   letter-spacing: 0.25px;
+  font-stretch: 98%;
+  font-variation-settings: "opsz" 14, "ROND" 0;
 }
 
 .type-body-small {
@@ -75,6 +98,8 @@ body {
   line-height: 16px;
   font-weight: 400;
   letter-spacing: 0.4px;
+  font-stretch: 96%;
+  font-variation-settings: "opsz" 12, "ROND" 0;
 }
 
 .type-label-large {
@@ -82,6 +107,8 @@ body {
   line-height: 20px;
   font-weight: 500;
   letter-spacing: 0.1px;
+  font-stretch: 100%;
+  font-variation-settings: "opsz" 14, "ROND" 12;
 }
 
 .type-label-medium {
@@ -89,6 +116,14 @@ body {
   line-height: 16px;
   font-weight: 500;
   letter-spacing: 0.5px;
+  font-stretch: 98%;
+  font-variation-settings: "opsz" 12, "ROND" 8;
+}
+
+md-filled-button, md-filled-tonal-button, md-outlined-button,
+md-text-button, md-filter-chip, md-outlined-text-field, md-switch {
+  --md-ref-typeface-plain: "Google Sans Flex", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
+  --md-ref-typeface-brand: "Google Sans Flex", "Roboto", "Segoe UI Variable", system-ui, sans-serif;
 }
 
 /* Material Symbols Rounded */
@@ -167,6 +202,22 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.settings-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 4px; }
+.settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.settings-nav { position: sticky; top: 0; display: grid; gap: 4px; padding: 8px; border-radius: 16px; background: var(--md-sys-color-surface-container-low); }
+.settings-nav-button { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 0; border-radius: 12px; color: var(--md-sys-color-on-surface-variant); background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background-color 160ms var(--md-sys-motion-emphasized), color 160ms var(--md-sys-motion-emphasized); }
+.settings-nav-button:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+.settings-nav-button.selected { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); font-weight: 500; }
+.settings-nav-button .m3-icon { font-size: 20px; }
+.settings-content { min-width: 0; }
+.settings-section[hidden] { display: none; }
+.settings-section .m3-card { border-radius: 20px; padding: 24px; }
+@media (max-width: 760px) {
+  .settings-layout { grid-template-columns: 1fr; gap: 12px; }
+  .settings-nav { position: static; display: flex; overflow-x: auto; }
+  .settings-nav-button { flex: 0 0 auto; padding: 0 14px; }
 }
 
 .m3-card.grow {
