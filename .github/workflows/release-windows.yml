@@ -47,7 +47,7 @@ jobs:
           $portableDir = Join-Path $env:RUNNER_TEMP "Pixelflow-$version-Portable"
           $releaseDir = Join-Path $env:RUNNER_TEMP 'release-assets'
           New-Item -ItemType Directory -Force -Path $portableDir, (Join-Path $portableDir 'resources'), $releaseDir | Out-Null
-          Copy-Item (Join-Path $buildDir 'pixelvpn.exe') (Join-Path $portableDir 'Pixelflow.exe')
+          Copy-Item (Join-Path $buildDir 'pixelflow.exe') (Join-Path $portableDir 'Pixelflow.exe')
           Copy-Item (Join-Path $buildDir 'xray.exe') (Join-Path $portableDir 'xray.exe')
           Copy-Item (Join-Path $buildDir 'tun2socks.exe') (Join-Path $portableDir 'tun2socks.exe')
           Copy-Item (Join-Path $buildDir 'wintun.dll') (Join-Path $portableDir 'wintun.dll')

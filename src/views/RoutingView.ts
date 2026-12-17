@@ -418,7 +418,7 @@ export function renderRoutingView(container: HTMLElement): void {
   // Config preview
   container.querySelector("#btn-preview-cfg")?.addEventListener("click", async () => {
     try {
-      configPreview = await api.exportSingboxConfig();
+      configPreview = await api.exportXrayConfig();
       appStore.notify();
     } catch (e) {
       showSnackBar(String(e));
@@ -427,7 +427,7 @@ export function renderRoutingView(container: HTMLElement): void {
 
   container.querySelector("#btn-copy-cfg")?.addEventListener("click", async () => {
     try {
-      const txt = configPreview || (await api.exportSingboxConfig());
+      const txt = configPreview || (await api.exportXrayConfig());
       await writeText(txt);
       showSnackBar("config.json скопирован в буфер обмена");
     } catch (e) {

@@ -4,7 +4,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
-pub const TRAY_ID: &str = "pixelvpn-tray";
+pub const TRAY_ID: &str = "pixelflow-tray";
 
 pub fn create_tray(app: &AppHandle) -> Result<(), tauri::Error> {
     let toggle_item = MenuItem::with_id(app, "toggle_connect", "Подключить", true, None::<&str>)?;

@@ -162,13 +162,13 @@ pub fn run() {
             commands::get_windows_accent_color,
             commands::is_elevated,
             commands::relaunch_as_admin,
-            commands::export_singbox_config,
+            commands::export_xray_config,
             commands::get_system_metrics,
             commands::get_system_hwid,
             commands::check_external_ip,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building PixelVPN application");
+        .expect("error while building Pixelflow application");
 
     app.run(|app_handle, event| {
         if !network_win::system_shutdown_started()

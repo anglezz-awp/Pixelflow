@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for PixelVPN main window",
+  "description": "Default capability for Pixelflow main window",
   "windows": ["main"],
   "permissions": [
     "core:default",

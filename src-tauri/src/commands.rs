@@ -695,7 +695,7 @@ pub async fn relaunch_as_admin(app: AppHandle, state: State<'_, Arc<AppState>>) 
 }
 
 #[tauri::command]
-pub async fn export_singbox_config(state: State<'_, Arc<AppState>>) -> Result<String, String> {
+pub async fn export_xray_config(state: State<'_, Arc<AppState>>) -> Result<String, String> {
     let store = state.store.lock().await;
     let core = state.core.lock().await;
     let target_id = store
@@ -734,7 +734,7 @@ pub async fn check_external_ip(state: State<'_, Arc<AppState>>) -> Result<IpChec
     };
 
     let mut builder = reqwest::Client::builder()
-        .user_agent("PixelVPN/0.1.0")
+        .user_agent(concat!("Pixelflow/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(8))
         .pool_max_idle_per_host(0);
 

@@ -202,7 +202,7 @@ export function renderHomeView(container: HTMLElement): void {
               <span class="m3-icon">admin_panel_settings</span>
               <div>
                 <div class="type-title-medium">Для TUN-режима требуются права администратора</div>
-                <div class="type-body-small">Перезапустите PixelVPN с UAC-повышением прав для работы виртуального адаптера.</div>
+                <div class="type-body-small">Перезапустите Pixelflow с UAC-повышением прав для работы виртуального адаптера.</div>
               </div>
             </div>
             <md-filled-tonal-button id="btn-uac-relaunch">Перезапустить (UAC)</md-filled-tonal-button>

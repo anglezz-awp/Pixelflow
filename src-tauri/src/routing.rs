@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn test_xray_smart_ru_direct_with_geo_dat() {
-        let tmp = std::env::temp_dir().join(format!("pixelvpn_xray_geo_{}", uuid::Uuid::new_v4()));
+        let tmp = std::env::temp_dir().join(format!("pixelflow_xray_geo_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&tmp).unwrap();
         fs::write(tmp.join("geoip.dat"), b"dummy").unwrap();
         fs::write(tmp.join("geosite.dat"), b"dummy").unwrap();

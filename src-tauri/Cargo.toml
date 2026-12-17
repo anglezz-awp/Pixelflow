@@ -1,12 +1,12 @@
 [package]
-name = "pixelvpn"
+name = "pixelflow"
 version = "0.2.5"
-description = "PixelVPN — Desktop VPN Client for Windows 10/11 (sing-box + Material Design 3)"
-authors = ["PixelVPN Team"]
+description = "Pixelflow — Desktop VPN Client for Windows 10/11 (Xray-core + Material Design 3)"
+authors = ["Pixelflow Team"]
 edition = "2021"
 
 [lib]
-name = "pixelvpn_lib"
+name = "pixelflow_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

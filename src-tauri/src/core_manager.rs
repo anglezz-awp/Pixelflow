@@ -67,7 +67,7 @@ impl CoreManager {
             },
             recovered_from_crash,
             http: reqwest::Client::builder()
-                .user_agent("PixelVPN/0.1.0")
+                .user_agent(concat!("Pixelflow/", env!("CARGO_PKG_VERSION")))
                 .timeout(Duration::from_secs(60))
                 .build()
                 .unwrap_or_default(),
@@ -470,7 +470,7 @@ impl CoreManager {
         let mut cmd = new_hidden_tokio_cmd(&t2s_path);
         cmd.current_dir(&t2s_dir)
             .arg("--device")
-            .arg("tun://PixelVPN")
+            .arg("tun://Pixelflow")
             .arg("--proxy")
             .arg(format!("socks5://127.0.0.1:{}", config.mixed_port))
             .arg("--mtu")

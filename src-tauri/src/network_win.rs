@@ -29,6 +29,7 @@ pub fn get_device_hwid() -> String {
     }
 
     use sha2::{Digest, Sha256};
+    // Keep this fallback identity stable: changing it would alter subscription HWIDs.
     let comp = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PIXELVPN".to_string());
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "USER".to_string());
     let hash = Sha256::digest(format!("{comp}:{user}:PixelVPN").as_bytes());
@@ -399,7 +400,8 @@ const VIRTUAL_ADAPTER_KEYWORDS: &[&str] = &[
     "virtualbox",
     "loopback",
     "pseudo",
-    "pixelvpn",
+    "pixelflow",
+    "pixelvpn", // Keep recognizing adapters created by older Pixelflow builds.
 ];
 
 pub fn is_virtual_adapter(alias: &str, description: &str) -> bool {
@@ -541,12 +543,21 @@ pub fn list_network_interfaces() -> Vec<(u32, String)> {
     list
 }
 
-/// Detects either a newly created interface (compared to `before`) or a Wintun/PixelVPN adapter.
+/// Detects either a newly created interface (compared to `before`) or a Wintun/Pixelflow adapter.
 pub fn detect_tun_interface(before: &[(u32, String)]) -> Option<(u32, String)> {
     let current = list_network_interfaces();
     for (idx, name) in &current {
+        let is_tun = {
+            let lower = name.to_ascii_lowercase();
+            lower.contains("pixelflow") || lower.contains("pixelvpn") || lower.contains("wintun")
+        };
+        if is_tun && !before.iter().any(|(b_idx, _)| *b_idx == *idx) {
+            return Some((*idx, name.clone()));
+        }
+    }
+    for (idx, name) in &current {
         let lower = name.to_ascii_lowercase();
-        if lower.contains("pixelvpn") || lower.contains("wintun") {
+        if lower.contains("pixelflow") || lower.contains("pixelvpn") || lower.contains("wintun") {
             return Some((*idx, name.clone()));
         }
     }
@@ -981,6 +992,7 @@ mod tests {
         assert!(is_virtual_adapter("Radmin VPN", "Famatech Radmin VPN Ethernet Adapter"));
         assert!(is_virtual_adapter("Tailscale", "Tailscale Tunnel"));
         assert!(is_virtual_adapter("vEthernet (Default Switch)", "Hyper-V Virtual Ethernet Adapter"));
+        assert!(is_virtual_adapter("Pixelflow", "Wintun Userspace Tunnel"));
         assert!(is_virtual_adapter("PixelVPN", "Wintun Userspace Tunnel"));
         assert!(!is_virtual_adapter("Ethernet", "Realtek PCIe GbE Family Controller"));
         assert!(!is_virtual_adapter("Беспроводная сеть", "Intel(R) Wi-Fi 6 AX200"));
