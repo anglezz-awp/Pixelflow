@@ -1,6 +1,15 @@
 package com.pixelflow.vpn.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image as ComposeImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,6 +37,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
@@ -51,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +94,17 @@ private fun formatExpireDetails(expireSec: Long?): Pair<String, String> {
     }
     return dateStr to status
 }
+
+private fun createSubscriptionQr(url: String): Bitmap? = runCatching {
+    val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 640, 640)
+    Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.RGB_565).also { bitmap ->
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+            }
+        }
+    }
+}.getOrNull()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -382,6 +405,9 @@ private fun SubscriptionInfoCard(
     onSpoof: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    var showShareDialog by remember(sub.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val qrBitmap = remember(sub.url) { createSubscriptionQr(sub.url) }
     val ui = sub.userInfo
     val used = ui?.let { it.upload + it.download } ?: 0L
     val total = ui?.total ?: 0L
@@ -511,6 +537,11 @@ private fun SubscriptionInfoCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                OutlinedButton(onClick = { showShareDialog = true }) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Поделиться")
+                }
                 FilledTonalButton(onClick = onUpdate) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -526,6 +557,67 @@ private fun SubscriptionInfoCard(
                 }
             }
         }
+    }
+
+    if (showShareDialog) {
+        AlertDialog(
+            onDismissRequest = { showShareDialog = false },
+            title = { Text("Поделиться подпиской") },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Ссылка даёт доступ к подписке. Отправляйте её только тем, кому доверяете.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (qrBitmap != null) {
+                        ComposeImage(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "QR-код подписки ${sub.name}",
+                            modifier = Modifier.size(220.dp),
+                        )
+                    } else {
+                        Text("Не удалось создать QR-код")
+                    }
+                    Text(
+                        text = sub.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, sub.url)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, "Поделиться подпиской"))
+                    showShareDialog = false
+                }) {
+                    Text("Отправить ссылку")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText(sub.name, sub.url))
+                        android.widget.Toast.makeText(context, "Ссылка скопирована", android.widget.Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text("Копировать")
+                    }
+                    TextButton(onClick = { showShareDialog = false }) {
+                        Text("Закрыть")
+                    }
+                }
+            },
+        )
     }
 }
 
