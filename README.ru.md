@@ -208,10 +208,10 @@ $env:ANDROID_HOME = "<путь-к-android-sdk>"
 
 ---
 
-## 👥 Authors & Contributors
+## 👥 Авторы и участники: 
 
-* **[anglezz](https://github.com/anglezz-awp)** — Creator & Lead Maintainer of Pixelflow.
-* **[pivozavr892-eng (Dima)](https://github.com/pivozavr892-eng)** — Android Port Maintainer & Collaborator.
+* **[anglezz](https://github.com/anglezz-awp)** — Создатель идеи и разработчик Windows версии.
+* **[pivozavr892-eng (Dima)](https://github.com/pivozavr892-eng)** — Создатель порта на Android и участник.
 
 ---
 
