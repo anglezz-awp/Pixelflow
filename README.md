@@ -209,6 +209,18 @@ Artifacts:
 * **[anglezz](https://github.com/anglezz-awp)** — Creator & Lead Maintainer of Pixelflow.
 * **[pivozavr892-eng (Dima)](https://github.com/pivozavr892-eng)** — Android Port Maintainer & Collaborator.
 
+---
+
+## 💖 Support the Project
+
+If you love PixelGram and want to support its ongoing development, improvements, and new features, donations are warmly appreciated:
+
+| Currency | Network | Address |
+| :--- | :--- | :--- |
+| **USDT** | **TRC-20 (Tron)** | `TRj1my5R7ge4rcHU7JneYR6nTS3om6hZSg` |
+
+---
+
 ## 📄 License
 
 Pixelflow is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
