@@ -39,6 +39,73 @@ pub struct AppState {
     pub core: Mutex<CoreManager>,
 }
 
+/// Replace one subscription's nodes while keeping IDs for servers that still
+/// exist. IDs are referenced by the active config and by the UI, so generating
+/// new IDs on every refresh makes a previously selected server unselectable.
+pub fn replace_subscription_nodes(
+    store: &mut PersistedStore,
+    subscription_id: &str,
+    group: SubscriptionGroup,
+    mut nodes: Vec<ServerNode>,
+) {
+    let old_nodes: Vec<_> = store
+        .servers
+        .iter()
+        .filter(|node| node.subscription_id.as_deref() == Some(subscription_id))
+        .cloned()
+        .collect();
+    let mut matched_old = vec![false; old_nodes.len()];
+
+    for node in &mut nodes {
+        if let Some((index, old)) = old_nodes
+            .iter()
+            .enumerate()
+            .find(|(index, old)| !matched_old[*index] && same_subscription_node(old, node))
+        {
+            matched_old[index] = true;
+            node.id = old.id.clone();
+            node.latency_ms = old.latency_ms;
+        }
+    }
+
+    store
+        .servers
+        .retain(|node| node.subscription_id.as_deref() != Some(subscription_id));
+    store.servers.extend(nodes.iter().cloned());
+
+    if let Some(subscription) = store
+        .subscriptions
+        .iter_mut()
+        .find(|subscription| subscription.id == subscription_id)
+    {
+        let mut group = group;
+        group.node_ids = nodes.iter().map(|node| node.id.clone()).collect();
+        *subscription = group;
+    }
+
+    if store
+        .config
+        .active_server_id
+        .as_ref()
+        .is_some_and(|active_id| !store.servers.iter().any(|node| &node.id == active_id))
+    {
+        store.config.active_server_id = store.servers.first().map(|node| node.id.clone());
+    }
+}
+
+fn same_subscription_node(old: &ServerNode, new: &ServerNode) -> bool {
+    if let (Some(old_uri), Some(new_uri)) = (&old.raw_uri, &new.raw_uri) {
+        return old_uri == new_uri;
+    }
+
+    old.name == new.name
+        && old.protocol == new.protocol
+        && old.address == new.address
+        && old.port == new.port
+        && old.uuid == new.uuid
+        && old.password == new.password
+}
+
 #[tauri::command]
 pub fn is_portable_mode() -> bool {
     std::env::current_exe()
@@ -51,10 +118,15 @@ impl AppState {
     pub fn new(app_data_dir: PathBuf, resource_dir: Option<PathBuf>) -> Self {
         let _ = std::fs::create_dir_all(&app_data_dir);
         let store_path = app_data_dir.join("state.json");
-        let store: PersistedStore = std::fs::read_to_string(&store_path)
+    let mut store: PersistedStore = std::fs::read_to_string(&store_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+    if store.config.active_server_id.as_ref().is_some_and(|active_id| {
+        !store.servers.iter().any(|server| &server.id == active_id)
+    }) {
+        store.config.active_server_id = store.servers.first().map(|server| server.id.clone());
+    }
 
         Self {
             store_path,
@@ -177,25 +249,8 @@ pub async fn connect_vpn(
         .await
         {
             let mut store = state.store.lock().await;
-            let prev_name = node.name.clone();
-            let prev_addr = node.address.clone();
-            store
-                .servers
-                .retain(|s| s.subscription_id.as_deref() != Some(&sid));
-            store.servers.extend(new_nodes);
-            if let Some(existing) = store.subscriptions.iter_mut().find(|s| s.id == sid) {
-                *existing = group;
-            }
-            if let Some(matched) = store
-                .servers
-                .iter()
-                .find(|s| s.subscription_id.as_deref() == Some(&sid) && s.name == prev_name)
-                .or_else(|| {
-                    store.servers.iter().find(|s| {
-                        s.subscription_id.as_deref() == Some(&sid) && s.address == prev_addr
-                    })
-                })
-            {
+            replace_subscription_nodes(&mut store, &sid, group, new_nodes);
+            if let Some(matched) = store.servers.iter().find(|server| server.id == node.id) {
                 node = matched.clone();
                 store.config.active_server_id = Some(node.id.clone());
             }
@@ -482,17 +537,7 @@ pub async fn update_subscription(
     .await?;
     {
         let mut store = state.store.lock().await;
-        store
-            .servers
-            .retain(|s| s.subscription_id.as_deref() != Some(&subscription_id));
-        store.servers.extend(nodes);
-        if let Some(existing) = store
-            .subscriptions
-            .iter_mut()
-            .find(|s| s.id == subscription_id)
-        {
-            *existing = group.clone();
-        }
+        replace_subscription_nodes(&mut store, &subscription_id, group.clone(), nodes);
     }
     state.persist().await?;
     Ok(group)

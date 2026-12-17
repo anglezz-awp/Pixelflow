@@ -276,6 +276,7 @@ export function renderServersView(container: HTMLElement): void {
       try {
         const updated = await api.updateSubscription(id);
         const snap = await api.getAppState();
+        appStore.state.config = snap.config;
         appStore.state.servers = snap.servers;
         appStore.state.subscriptions = snap.subscriptions;
         showSnackBar(`Обновлено: ${updated.nodeIds.length} серверов`);

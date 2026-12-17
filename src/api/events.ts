@@ -16,6 +16,7 @@ export async function subscribeCoreEvents(handlers: {
   onLog?: (entry: LogEntry) => void;
   onDownloadProgress?: (progress: CoreDownloadProgress) => void;
   onTrayAction?: (payload: TrayActionPayload) => void;
+  onSubscriptionsUpdated?: () => void;
 }): Promise<UnlistenFn[]> {
   const unlisteners: UnlistenFn[] = [];
   if (handlers.onStatus) {
@@ -43,6 +44,11 @@ export async function subscribeCoreEvents(handlers: {
   if (handlers.onTrayAction) {
     unlisteners.push(
       await listen<TrayActionPayload>("tray-action", (e) => handlers.onTrayAction?.(e.payload)),
+    );
+  }
+  if (handlers.onSubscriptionsUpdated) {
+    unlisteners.push(
+      await listen("subscriptions-updated", () => handlers.onSubscriptionsUpdated?.()),
     );
   }
   return unlisteners;

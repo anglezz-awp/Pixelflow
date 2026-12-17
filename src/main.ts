@@ -145,6 +145,14 @@ async function bootstrap(): Promise<void> {
       appStore.state.downloadProgress = progress.status === "done" ? null : progress;
       appStore.notify();
     },
+    onSubscriptionsUpdated: async () => {
+      const snap = await api.getAppState();
+      appStore.state.config = snap.config;
+      appStore.state.servers = snap.servers;
+      appStore.state.subscriptions = snap.subscriptions;
+      appStore.state.status = snap.status;
+      appStore.notify();
+    },
     onTrayAction: async ({ action }) => {
       if (action === "toggle_connect") {
         if (appStore.state.status.state === "connected") {

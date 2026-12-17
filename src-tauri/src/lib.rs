@@ -121,15 +121,12 @@ pub fn run() {
                             .await
                             {
                                 let mut store = bg_state.store.lock().await;
-                                store
-                                    .servers
-                                    .retain(|s| s.subscription_id.as_deref() != Some(&sub.id));
-                                store.servers.extend(nodes);
-                                if let Some(ex) =
-                                    store.subscriptions.iter_mut().find(|s| s.id == sub.id)
-                                {
-                                    *ex = group;
-                                }
+                                commands::replace_subscription_nodes(
+                                    &mut store,
+                                    &sub.id,
+                                    group,
+                                    nodes,
+                                );
                                 drop(store);
                                 let _ = bg_state.persist().await;
                                 let _ = bg_app.emit("subscriptions-updated", ());
