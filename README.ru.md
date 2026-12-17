@@ -215,6 +215,20 @@ $env:ANDROID_HOME = "<путь-к-android-sdk>"
 
 ---
 
+
+---
+
+## 💖 Support the Project
+
+Если вам нравится PixelFlow и вы хотите поддержать будущую разработку, улучшения, и новые функции, донат будет очень приятен: 
+
+| Currency | Network | Address |
+| :--- | :--- | :--- |
+| **USDT** | **TRC-20 (Tron)** | `TRj1my5R7ge4rcHU7JneYR6nTS3om6hZSg` |
+
+---
+
+
 ## 📄 Лицензия
 
 Pixelflow распространяется под лицензией MIT. Подробности см. в файле [LICENSE](LICENSE).
