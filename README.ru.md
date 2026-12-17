@@ -14,11 +14,11 @@ Pixelflow — VPN-клиент для Windows и Android на базе **Xray-co
 
 ### Windows
 
-![Pixelflow для Windows](docs/screenshots/windows.png)
+![Pixelflow для Windows](docs/screenshots/windows-v0.2.5.png)
 
 ### Android
 
-![Pixelflow для Android](docs/screenshots/android.png)
+![Pixelflow для Android](docs/screenshots/android-v0.2.5.png)
 
 ## Клиент для Windows
 
@@ -164,7 +164,7 @@ Pixelflow — VPN-клиент для Windows и Android на базе **Xray-co
 
 * `android/` — клиент для Android (проект Gradle).
 
-* `docs/screenshots/` — скриншоты репозитория (`windows.png` и `android.png`).
+* `docs/screenshots/` — скриншоты репозитория (`windows-v0.2.5.png` и `android-v0.2.5.png`).
 
 ## Сборка из исходников
 

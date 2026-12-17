@@ -13,11 +13,11 @@ Pixelflow is a VPN client for Windows and Android built around **Xray-core**. Th
 
 ### Windows
 
-![Pixelflow on Windows](docs/screenshots/windows.png)
+![Pixelflow on Windows](docs/screenshots/windows-v0.2.5.png)
 
 ### Android
 
-![Pixelflow on Android](docs/screenshots/android.png)
+![Pixelflow on Android](docs/screenshots/android-v0.2.5.png)
 
 ## Windows Client
 
@@ -104,7 +104,7 @@ Native client for Android 8.0+ (API 26+) built with Kotlin, Jetpack Compose Mate
 
 - `src/`, `src-tauri/` — Windows desktop client (TypeScript frontend and Rust/Tauri backend).
 - `android/` — Android client (Gradle project).
-- `docs/screenshots/` — repository screenshots (`windows.png` and `android.png`).
+- `docs/screenshots/` — repository screenshots (`windows-v0.2.5.png` and `android-v0.2.5.png`).
 
 ## Building from Source
 
