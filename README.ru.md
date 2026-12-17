@@ -38,7 +38,7 @@
 
 ### Android
 
-![Pixelflow для Android](docs/screenshots/android.png)
+![Pixelflow on Android](docs/screenshots/android-v0.2.5.png)
 
 ---
 
