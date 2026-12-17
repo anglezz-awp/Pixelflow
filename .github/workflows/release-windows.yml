@@ -31,7 +31,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Pixelflow ${{ github.ref_name }}
-          releaseBody: "Небольшое улучшение: при выключении Windows VPN-клиент аккуратнее завершает свои процессы и восстанавливает системный прокси, не задерживая выключение компьютера."
+          releaseBody: "Небольшое исправление: повторный запуск Pixelflow теперь открывает уже запущенное окно без дубликатов."
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
