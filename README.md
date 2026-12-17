@@ -207,7 +207,7 @@ Artifacts:
 ## 👥 Authors & Contributors
 
 * **[anglezz](https://github.com/anglezz-awp)** — Creator & Lead Maintainer of Pixelflow.
-* **[pivozavr892-eng (Dima)](https://github.com/pivozavr892-eng)** — Android Port Maintainer & Collaborator.
+* **[pivozavr892-eng](https://github.com/pivozavr892-eng)** — Android Port Maintainer & Collaborator.
 
 ---
 
