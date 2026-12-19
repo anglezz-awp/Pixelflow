@@ -13,6 +13,9 @@ use tauri::{Emitter, Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Let the old process release its single-instance lock before registering ours.
+    #[cfg(windows)]
+    network_win::wait_for_elevation_parent();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_main_window(app);

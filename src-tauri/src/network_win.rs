@@ -107,6 +107,25 @@ pub fn is_elevated() -> bool {
     }
 }
 
+pub fn elevation_parent_pid() -> Option<u32> {
+    std::env::args_os().nth(1)?.to_str()?.strip_prefix("--elevated-from=")?.parse().ok()
+}
+
+#[cfg(windows)]
+pub fn wait_for_elevation_parent() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+
+    if let Some(pid) = elevation_parent_pid() {
+        unsafe {
+            if let Ok(handle) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+                let _ = WaitForSingleObject(handle, 60_000);
+                let _ = CloseHandle(handle);
+            }
+        }
+    }
+}
+
 /// Relaunches the current executable with UAC elevation (`runas`).
 pub fn relaunch_as_admin() -> Result<(), String> {
     #[cfg(windows)]
@@ -118,6 +137,7 @@ pub fn relaunch_as_admin() -> Result<(), String> {
 
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let verb: Vec<u16> = "runas\0".encode_utf16().collect();
+        let args: Vec<u16> = format!("--elevated-from={}\0", std::process::id()).encode_utf16().collect();
         let file: Vec<u16> = exe
             .as_os_str()
             .encode_wide()
@@ -129,13 +149,13 @@ pub fn relaunch_as_admin() -> Result<(), String> {
                 None,
                 PCWSTR(verb.as_ptr()),
                 PCWSTR(file.as_ptr()),
-                PCWSTR::null(),
+                PCWSTR(args.as_ptr()),
                 PCWSTR::null(),
                 SW_SHOWNORMAL,
             )
         };
         if (res.0 as isize) <= 32 {
-            return Err("UAC elevation was cancelled or failed".to_string());
+            return Err("Запуск от имени администратора отменён или недоступен.".to_string());
         }
         Ok(())
     }

@@ -220,6 +220,7 @@ export interface CoreAssetsStatus {
 }
 
 export interface AppSnapshot {
+  elevatedRelaunch: boolean;
   config: AppConfig;
   servers: ServerNode[];
   subscriptions: SubscriptionGroup[];

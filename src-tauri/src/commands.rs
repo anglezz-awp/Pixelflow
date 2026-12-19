@@ -159,6 +159,7 @@ pub async fn get_app_state(
         );
     }
     Ok(AppSnapshot {
+        elevated_relaunch: network_win::elevation_parent_pid().is_some(),
         config: store.config.clone(),
         servers: store.servers.clone(),
         subscriptions: store.subscriptions.clone(),
@@ -730,11 +731,11 @@ pub async fn is_elevated() -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn relaunch_as_admin(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    network_win::relaunch_as_admin()?;
     {
         let mut core = state.core.lock().await;
         core.force_cleanup_sync();
     }
-    network_win::relaunch_as_admin()?;
     app.exit(0);
     Ok(())
 }

@@ -461,6 +461,7 @@ pub struct CoreAssetsStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSnapshot {
+    pub elevated_relaunch: bool,
     pub config: AppConfig,
     pub servers: Vec<ServerNode>,
     pub subscriptions: Vec<SubscriptionGroup>,

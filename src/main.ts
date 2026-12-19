@@ -34,6 +34,7 @@ import { importTextOrUrl, renderServersView } from "./views/ServersView";
 import { renderSettingsView } from "./views/SettingsView";
 
 async function bootstrap(): Promise<void> {
+  let startHidden = false;
   const root = document.getElementById("app");
   if (!root) return;
 
@@ -110,7 +111,8 @@ async function bootstrap(): Promise<void> {
     }
     applyM3Theme(seed, snap.config.theme.mode, snap.config.theme.style);
 
-    if (snap.config.startMinimized) {
+    startHidden = snap.config.startMinimized && !snap.elevatedRelaunch;
+    if (startHidden) {
       void getCurrentWindow().hide();
     }
   } catch (e) {
@@ -236,7 +238,7 @@ async function bootstrap(): Promise<void> {
   renderAll();
 
   // Show window only after first M3 frame is rendered to prevent white/black startup flash
-  if (!appStore.state.config.startMinimized) {
+  if (!startHidden) {
     const win = getCurrentWindow();
     requestAnimationFrame(() => {
       void win.show();
