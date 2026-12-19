@@ -19,7 +19,7 @@ export function renderTitleBar(container: HTMLElement, isElevated: boolean): voi
           <md-ripple></md-ripple>
           <span class="m3-icon" style="font-size: 16px;">crop_square</span>
         </button>
-        <button class="m3-win-btn close" id="win-close" title="Свернуть в трей">
+        <button class="m3-win-btn close" id="win-close" title="Закрыть">
           <md-ripple></md-ripple>
           <span class="m3-icon" style="font-size: 18px;">close</span>
         </button>

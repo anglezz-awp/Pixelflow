@@ -191,6 +191,14 @@ export function renderSettingsView(container: HTMLElement): void {
 
         <div class="space-between">
           <div>
+            <div class="type-body-medium">Закрывать в трей</div>
+            <div class="type-body-small muted">При закрытии окна VPN продолжит работать. Если выключить, Pixelflow отключит VPN и завершит работу.</div>
+          </div>
+          <md-switch icons id="sw-close-to-tray" aria-label="Закрывать в трей" ${config.closeToTray ? "selected" : ""}></md-switch>
+        </div>
+
+        <div class="space-between">
+          <div>
             <div class="type-body-medium">Автоподключение при запуске</div>
             <div class="type-body-small muted">Подключаться к последнему активному серверу</div>
           </div>
@@ -363,6 +371,15 @@ export function renderSettingsView(container: HTMLElement): void {
     appStore.state.config = {
       ...appStore.state.config,
       startMinimized: !appStore.state.config.startMinimized,
+    };
+    await api.saveConfig(appStore.state.config);
+    appStore.notify();
+  });
+
+  container.querySelector("#sw-close-to-tray")?.addEventListener("change", async () => {
+    appStore.state.config = {
+      ...appStore.state.config,
+      closeToTray: !appStore.state.config.closeToTray,
     };
     await api.saveConfig(appStore.state.config);
     appStore.notify();

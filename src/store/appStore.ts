@@ -56,6 +56,7 @@ const DEFAULT_CONFIG: AppConfig = {
   strictRoute: true,
   autoConnectOnStart: false,
   startMinimized: false,
+  closeToTray: true,
   autoStart: false,
   logLevel: "info",
   subscriptionUserAgent: "INCY/4.0.3",

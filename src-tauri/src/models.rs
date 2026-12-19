@@ -329,6 +329,8 @@ pub struct AppConfig {
     pub strict_route: bool,
     pub auto_connect_on_start: bool,
     pub start_minimized: bool,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
     pub auto_start: bool,
     pub log_level: String,
     #[serde(default = "default_subscription_user_agent")]
@@ -371,6 +373,7 @@ impl Default for AppConfig {
             strict_route: true,
             auto_connect_on_start: false,
             start_minimized: false,
+            close_to_tray: true,
             auto_start: false,
             log_level: "info".to_string(),
             subscription_user_agent: default_subscription_user_agent(),

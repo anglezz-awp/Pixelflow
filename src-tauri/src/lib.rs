@@ -79,10 +79,20 @@ pub fn run() {
                 }
 
                 let win_clone = win.clone();
+                let close_state = state.clone();
                 win.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
-                        let _ = win_clone.hide();
+                        let window = win_clone.clone();
+                        let state = close_state.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if state.store.lock().await.config.close_to_tray {
+                                let _ = window.hide();
+                            } else {
+                                state.core.lock().await.force_cleanup_sync();
+                                window.app_handle().exit(0);
+                            }
+                        });
                     }
                 });
             }

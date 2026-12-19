@@ -154,6 +154,7 @@ export interface AppConfig {
   strictRoute: boolean;
   autoConnectOnStart: boolean;
   startMinimized: boolean;
+  closeToTray: boolean;
   autoStart: boolean;
   logLevel: string;
   subscriptionUserAgent: string;
